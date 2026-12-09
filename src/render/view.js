@@ -870,9 +870,19 @@ export class MatchView {
         atTable = Math.abs(r.x - tx) < 1.6 || job.wait <= 0;
       }
       const nx = r.x + (tx - r.x) * Math.min(1, dt * rate);
-      r.vx = (nx - r.x) / Math.max(dt, 1e-3);
+      const ny = r.y + ((job?.table ? HW - 3 : ref.home) - r.y) * Math.min(1, dt * 2.6);
+      if (dt > 0) {
+        r.vx = (nx - r.x) / dt;
+        r.vy = (ny - r.y) / dt;
+        // Virage de l'arbitre (avenant K) : vitesse de rotation de sa trajectoire, lissée, pour qu'il se penche.
+        const head = Math.atan2(r.vy, r.vx);
+        const moving = Math.hypot(r.vx, r.vy) > 0.5;
+        const spin = moving && ref.head != null ? Math.atan2(Math.sin(head - ref.head), Math.cos(head - ref.head)) / dt : 0;
+        r.turn = (r.turn ?? 0) + (Math.max(-4, Math.min(4, spin)) - (r.turn ?? 0)) * Math.min(1, dt * 5);
+        ref.head = moving ? head : null;
+      }
       r.x = nx;
-      r.y += ((job?.table ? HW - 3 : ref.home) - r.y) * Math.min(1, dt * 2.6);
+      r.y = ny;
       const want = job?.table ? Math.atan2(HW + 1 - r.y, -r.x) : Math.atan2(py - r.y, px - r.x);
       r.face = job?.table ? lerpAngle(r.face, want, Math.min(1, dt * 6)) : want;
       const signing = job && (!job.table || atTable);

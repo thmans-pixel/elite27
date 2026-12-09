@@ -451,7 +451,7 @@ export function poseFigure(fig, s) {
   const carve = clamp((s.turn ?? 0) * (speed / scale) * (0.018 + 0.009 * (1 - gk)), -(0.36 + 0.25 * (1 - gk)), 0.36 + 0.25 * (1 - gk));
   u.carve = (u.carve ?? 0) + (carve - (u.carve ?? 0)) * k(8);
   const tight = u.referee ? 0 : Math.min(1, Math.abs(u.carve) / 0.61);
-  // Bassin : 85 % de la hauteur debout au repos, 80 % à pleine vitesse, 75 % dans un virage serré (avenant K).
+  // Bassin : 90 % de la hauteur debout au repos, 80 % à pleine vitesse, 75 % dans un virage serré (avenant K).
   const hipSkater = 0.95 - 0.11 * stride - 0.05 * tight - 0.1 * charge - lowered;
   const leanSkater = u.referee ? 0.08 + speed * 0.02 : 0.34 + Math.min(0.28, speed * 0.04) + charge * 0.22;
   let hipH = gk * (0.93 - 0.09 * st1 - 0.1 * st2) + (1 - gk) * hipSkater;
@@ -489,8 +489,10 @@ export function poseFigure(fig, s) {
   // Le joueur s'incline d'un bloc, des patins à la tête : le bassin se décale vers l'intérieur et les hanches le
   // suivent, les patins restent sur la trajectoire ; les jambes ont ainsi la même inclinaison que le buste, qui n'en
   // rajoute qu'un peu.
-  let rollTarget = s.back ? 0 : clamp(lat * 0.05, -0.2, 0.2) * (1 - u.skid) + carve + (s.dodge ?? 0) * 0.35;
-  if (R && R.kind === 'vacille') rollTarget += (R.side || 1) * 0.42 * Math.sin(rk * Math.PI * 2.5) * (1 - rk); // déporté, il se rattrape
+  // Esquive, réaction et appuis latéraux gardent leur limite d'avant (±0,45) ; seul le virage en carre va plus loin.
+  let rollTarget = clamp(s.back ? 0 : clamp(lat * 0.05, -0.2, 0.2) * (1 - u.skid) + (s.dodge ?? 0) * 0.35, -0.45, 0.45);
+  if (R && R.kind === 'vacille') rollTarget = clamp(rollTarget + (R.side || 1) * 0.42 * Math.sin(rk * Math.PI * 2.5) * (1 - rk), -0.45, 0.45); // déporté, il se rattrape
+  if (!s.back) rollTarget += carve;
   if (pin + slump > 0) rollTarget = (R.side || 1) * (0.3 * pin + 0.12 * slump);
   if (C) rollTarget = rollTarget + (Math.atan2(_spine.z, Math.hypot(_spine.x, _spine.y)) - rollTarget) * cw;
   u.roll += (clamp(rollTarget, C ? -1.5 : -0.7, C ? 1.5 : 0.7) - u.roll) * k(C ? 30 : 8);
@@ -600,7 +602,7 @@ export function poseFigure(fig, s) {
       yaw *= 1 - cw;
     }
     L.hip.set(_pelvis.x, _pelvis.y - sgn * D.hipZ * Math.sin(rr), zShift + sgn * D.hipZ * Math.cos(rr));
-    if (rr !== 0 && !u.goalie && !C && kneel < 0.01 && fall < 0.01 && slump < 0.01 && u.skid < 0.01 && !s.sit) {
+    if (rr !== 0 && gk < 0.99 && !C && kneel < 0.01 && fall < 0.01 && slump < 0.01 && u.skid < 0.01 && !s.sit) {
       // Corps couché : la jambe extérieure est tendue. Si le patin est hors de portée, il se rapproche à plat de
       // la hanche au lieu de quitter la piste.
       _t.subVectors(L.target, L.hip);
@@ -613,7 +615,7 @@ export function poseFigure(fig, s) {
       }
     }
     // Patin sur sa carre : il s'incline avec la jambe.
-    L.tilt = u.goalie ? 0 : rr * 0.7;
+    L.tilt = rr * 0.7; // nul pour le gardien dans sa zone (rr y vaut 0)
     solve(L.hip, L.target, D.thigh, D.shin, L.pole, L.kneeP, L.foot);
     if (L.kneeP.y < 0.09 * D.k) L.kneeP.y = 0.09 * D.k;
     if (u.goalie && down > 0.01) {
