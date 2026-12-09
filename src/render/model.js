@@ -200,7 +200,7 @@ export async function loadPlayerModel(base = 'assets/joueur') {
         const foot = by['patin' + sfx];
         foot.position.copy(L.foot);
         // Patin à plat sur la piste, tourné comme la foulée ; au sol (chute, papillon, genou) il suit le tibia.
-        if (L.flat) foot.quaternion.setFromEuler(_e.set(0, L.yaw, 0));
+        if (L.flat) foot.quaternion.setFromEuler(_e.set(L.tilt ?? 0, L.yaw, 0, 'YXZ')); // sur sa carre (avenant K)
         else foot.quaternion.copy(shin.quaternion);
       });
       u.arms.forEach((A, i) => {

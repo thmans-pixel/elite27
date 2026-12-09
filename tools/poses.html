@@ -99,6 +99,16 @@
           ['vol de palet régulier', { poke: 0.5 }],
           ['charge', { vx: 7, check: true }],
         ],
+        // Avenant K : virages légers et serrés des deux côtés, puis un croisé décomposé (phase de la foulée fixée).
+        virages: [
+          ['virage léger (+)', { vx: 7, turn: 1.2 }],
+          ['virage serré (+)', { vx: 6, turn: 4.5 }],
+          ['ligne droite, pleine vitesse', { vx: 7 }],
+          ['virage léger (−)', { vx: 7, turn: -1.2 }],
+          ['virage serré (−)', { vx: 6, turn: -4.5 }],
+          ...[0, 1, 2, 3, 4].map((i) => [`croisé (+) temps ${i + 1}`, { vx: 6, turn: 4, phase: (i * 2 * Math.PI) / 5 }]),
+          ...[0, 1, 2, 3, 4].map((i) => [`croisé (−) temps ${i + 1}`, { vx: 6, turn: -4, phase: (i * 2 * Math.PI) / 5 }]),
+        ],
         arbitre: [...SIGNAL_CODES.map((c) => [c, { referee: true, signal: [c, c === 'TRE' || c === 'ACC' || c === 'CBA' || c === 'CIN' || c === 'JEU' ? 0.31 : 0.3] }]), ['banc des pénalités', { referee: true, signal: ['OBS', 0.8], bench: true }], ['bras levé', { referee: true, armUp: true }]],
       };
       if (PLANCHES[q.get('planche')]) {
@@ -152,6 +162,7 @@
           else if (o.pass != null) g('Passe', 0.36 + o.pass * 0.64, false);
           else if (o.poke != null) g('Vol_Palet', o.poke, false);
         }
+        if (o.phase != null) pose.phase = o.phase;
         if (o.signal) pose.signal = { code: o.signal[0], k: o.signal[1], bx: o.bench || o.signal[0] === 'BUT' ? x + 6 : null, by: y - 2 };
         return { f, pose };
       });
@@ -167,6 +178,8 @@
       let n = 0;
       function frame() {
         // Le patinage est figé à mi-foulée : dt nul après quelques images de mise en place.
+        // ?planche=virages : la phase de la foulée est fixée pour décomposer le croisé.
+        if (n === 30) for (const { f, pose } of figs) if (pose.phase != null) f.userData.phase = pose.phase;
         for (const { f, pose } of figs) poseFigure(f, { ...pose, dt: n < 30 ? 0.1 : 0 });
         if (n++ === 30) document.title = 'prêt';
         renderer.render(scene, cam);
