@@ -23,7 +23,7 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Le rendu se contrôle dans un navigateur : `python3 tools/serveur.py` (port 8027, sans cache navigateur), puis `?demo=1`.
 - Les poses des figurines se contrôlent sur `tools/poses.html` (toutes côte à côte ; `?vue=cote`, `?vue=dos`) :
   toute nouvelle pose s'y ajoute. `?planche=fautes` : gestes de crosse fautifs et réactions de la victime ;
-  `?planche=arbitre` : gestes officiels ; `?seq=accrocher|cinglage|trebucher|balustrade|signal&code=CBA` : un geste
+  `?planche=arbitre` : gestes officiels ; `?planche=virages` : virages et croisé décomposé (avenant K) ; `?seq=accrocher|cinglage|trebucher|balustrade|signal&code=CBA` : un geste
   décomposé.
 - Les fichiers livrés par Blender se contrôlent avant d'entrer dans le dépôt : `node tools/modele/controle.mjs
   fichier.glb` (règles dans `src/render/conformite.js`, tirées de `docs/3d/brief-blender.md`) et
@@ -37,6 +37,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Phases : `pregame`, `faceoff`, `play`, `whistle`, `timeout`, `goal`, `break`, `shootout`, `final`. `state.period` vaut 3 en
   prolongation ; `state.result` dit comment le match s'est fini. Un arrêt de jeu pendant un tir de pénalité
   termine le tir (`stopPlay`, `goalCrossed`) : tout nouvel arrêt doit passer par eux.
+- Virages à l'écran (avenant K) : dans `poseFigure`, `carve` (inclinaison jusqu'à 35°, lissée dans `u.carve`), hanches
+  qui suivent le bassin couché (`zShift`, `rr`), croisé (`cross`) et patins sur leur carre (`L.tilt`, lu aussi par
+  `perso.js` et `model.js`). Affichage seulement : la logique et le rayon des virages ne changent pas.
 - Patinage : `moveSkaters` (physics.js) lit `p.ctl` (mx, my, skid, dodge, check, back). Le joueur roule dans
   l'axe de `p.face` ; ne pas réintroduire de glisse dans toutes les directions.
 - Le palet a une hauteur (`puck.z`, `puck.vz`) : tout nouveau contact avec le palet doit en tenir compte.

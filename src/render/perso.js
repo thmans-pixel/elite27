@@ -499,7 +499,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         const thigh = aim(`${c}UpLeg`, hips, L.hip, L.kneeP);
         const shin = (gardien ? aimFacing : aim)(`${c}Leg`, thigh, L.kneeP, L.foot);
         // Patin à plat sur la piste, tourné comme la foulée ; au sol (chute, genou) il suit le tibia.
-        if (L.flat) tmpQ.setFromEuler(_e.set(0, L.yaw, 0)).multiply(rest[`${c}Foot`].q);
+        if (L.flat) tmpQ.setFromEuler(_e.set(L.tilt ?? 0, L.yaw, 0, 'YXZ')).multiply(rest[`${c}Foot`].q); // sur sa carre (avenant K)
         else tmpQ.copy(shin.q).multiply(_qi.copy(rest[`${c}Leg`].q).invert()).multiply(rest[`${c}Foot`].q);
         put(`${c}Foot`, shin, tmpQ, L.foot);
       });
