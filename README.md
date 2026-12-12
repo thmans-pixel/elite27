@@ -40,6 +40,10 @@ Adresses utiles :
 | Changer de patineur | R | I | LB |
 | Pause | Échap | Échap | Start |
 
+Tir visé : tenir la direction vers un côté de la cage au moment de tirer envoie le palet de ce côté ; sans
+direction, ou dans l'axe, le tir part vers le coin que le gardien couvre le moins. À pleine vitesse, l'élan élargit
+les virages : pour tourner court, déraper. La manette vibre sur un tir, une charge et un but (réglage « Vibration »).
+
 Les touches sont repérées par leur position : sur un clavier QWERTY, Z Q S D devient W A S D.
 Seul, le joueur 1 peut aussi se déplacer avec les flèches. La première manette pilote le joueur 1, la
 seconde le joueur 2.

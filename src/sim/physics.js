@@ -23,7 +23,9 @@ export const TUNE = {
   coast: 1.5,
   slow: 10, // ralentissement voulu (la commande demande moins de vitesse)
   // Patinage sur roues : les roues accrochent, on tourne en carre sur un arc de cercle.
-  latAccel: 21, // accélération en virage : à pleine vitesse, le cercle le plus serré fait environ 3 m de rayon
+  latAccel: 21, // accélération en virage à basse vitesse (jusqu'à latFrom)
+  latFast: 15, // à pleine vitesse (avenant L3) : l'élan élargit le virage, 4,5 m de rayon au lieu de 3,2
+  latFrom: 4, // m/s : en dessous, le virage garde toute son accroche
   turnMax: 9, // rad/s à basse vitesse
   grip: 14, // amortissement de la glisse latérale
   skidBrake: 17, // dérapage : freinage en m/s²
@@ -101,13 +103,17 @@ export function pickPassTarget(state, p) {
   const ang = useInput ? Math.atan2(c.my, c.mx) : p.face;
   let best = null;
   let bs = Infinity;
+  const human = isHuman(state, p.id);
   for (const m of skatersOnRink(state, p.team)) {
     if (m.id === p.id || m.stun > 0) continue;
     const dx = m.x - p.x;
     const dy = m.y - p.y;
     const d = hyp(dx, dy);
     if (d < 1.5) continue;
-    const s = Math.abs(angleDiff(Math.atan2(dy, dx), ang)) + d * 0.03;
+    let s = Math.abs(angleDiff(Math.atan2(dy, dx), ang)) + d * 0.03;
+    // Passe assistée (avenant L3) : pour un joueur humain, un coéquipier dont la ligne de passe est coupée par
+    // un adversaire passe après un coéquipier démarqué dans une direction voisine.
+    if (human) for (const o of skatersOnRink(state, 1 - p.team)) if (o.stun <= 0 && segDist(o.x, o.y, p.x, p.y, m.x, m.y) < 0.8) s += 0.45;
     if (s < bs) {
       bs = s;
       best = m;
@@ -167,6 +173,13 @@ export function doShoot(state, p, charge) {
         bs = s;
         bestY = ty;
       }
+    }
+    // Tir visé (avenant L3) : la direction tenue par un joueur humain choisit le côté de la cage, dès qu'elle
+    // s'écarte nettement de l'axe du but ; dans l'axe, l'aide garde le coin le moins couvert.
+    const off = angleDiff(aim, toGoal);
+    if (!aide && isHuman(state, p.id) && hyp(c.mx, c.my) > 0.3 && Math.abs(off) > 0.15) {
+      const up = angleDiff(Math.atan2(0.66 - k.y, gx - k.x), toGoal);
+      bestY = Math.sign(up) === Math.sign(off) ? 0.66 : -0.66;
     }
     ang = Math.atan2(bestY - k.y, gx - k.x);
     const base = isHuman(state, p.id) ? 3.2 : diffOf(state, p.team).shotErr;
@@ -449,7 +462,8 @@ export function moveSkaters(state) {
       } else {
         const diff = angleDiff(Math.atan2(my, mx), p.face);
         // L'ordinateur dérape de lui-même pour un demi-tour à pleine vitesse.
-        const skid = (c.skid || (!isHuman(state, p.id) && Math.abs(diff) > 2.3 && sp > 4.5)) && sp > 1.5;
+        // Avec l'élan (avenant L3), il dérape aussi pour un virage franc lancé à pleine vitesse.
+        const skid = (c.skid || (!isHuman(state, p.id) && ((Math.abs(diff) > 2.3 && sp > 4.5) || (Math.abs(diff) > 1.3 && sp > 6.2)))) && sp > 1.5;
         if (skid) {
           p.skid = true;
           friction(p, TUNE.skidBrake);
@@ -457,7 +471,11 @@ export function moveSkaters(state) {
         } else {
           // Virage en carre : plus le joueur se penche (amplitude de la commande), plus l'arc est serré.
           const lean = clamp(want, 0.35, 1);
-          const wmax = Math.min(TUNE.turnMax, TUNE.latAccel / Math.max(sp, 0.5)) * lean;
+          // Élan (avenant L3) : plus le joueur va vite, moins ses roues accrochent en virage ; pour tourner court à
+          // pleine vitesse, il faut déraper.
+          const fast = clamp((sp - TUNE.latFrom) / (TUNE.maxSpeed - TUNE.latFrom), 0, 1);
+          const lat = TUNE.latAccel + (TUNE.latFast - TUNE.latAccel) * fast;
+          const wmax = Math.min(TUNE.turnMax, lat / Math.max(sp, 0.5)) * lean;
           const dth = clamp(diff, -wmax * DT, wmax * DT);
           p.face += dth;
           p.turn = dth / DT;

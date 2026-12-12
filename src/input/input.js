@@ -115,6 +115,15 @@ export class Input {
     return p;
   }
 
+  /** Vibration de la manette i (avenant L3) : force de 0 à 1, durée en millisecondes. Sans effet si elle ne vibre pas. */
+  vibrer(i, force, ms) {
+    if (!this.vibre) return;
+    const pad = (navigator.getGamepads ? navigator.getGamepads() : [])[i];
+    const act = pad?.connected ? pad.vibrationActuator : null;
+    if (!act?.playEffect) return;
+    act.playEffect('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: Math.min(1, force * 1.4) }).catch(() => {});
+  }
+
   padCount() {
     return [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p) => p && p.connected).length;
   }
