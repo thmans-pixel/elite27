@@ -287,3 +287,37 @@ test('gardien : un tir bas est arrêté par les jambières, un tir haut par la m
   }
   assert.ok(parts.jambieres > 5 && parts.mitaine > 5 && parts.bouclier > 5, JSON.stringify(parts));
 });
+
+// Avenant L3 : élan en virage, tir visé, passe assistée.
+test('élan : à pleine vitesse le virage est plus large qu\'à vitesse moyenne', () => {
+  const rayon = (v) => {
+    const { s, me } = solo();
+    Object.assign(me, { x: -8, y: 0, face: 0, vx: v, vy: 0 });
+    s.puck.carrier = -1;
+    Object.assign(s.puck, { x: 20, y: 11, vx: 0, vy: 0 });
+    let ymax = 0;
+    // Demi-tour vers la gauche : la largeur de l'arc vaut deux rayons.
+    drive(s, me, { mx: -v / 8.2, my: 0.02 }, 150, () => (ymax = Math.max(ymax, Math.abs(me.y))));
+    return ymax / 2;
+  };
+  const lent = rayon(4);
+  const vite = rayon(8.2);
+  assert.ok(lent < 2, `à 4 m/s le virage reste court (${lent.toFixed(2)} m)`);
+  assert.ok(vite > 3.6, `à pleine vitesse l'élan l'élargit (${vite.toFixed(2)} m)`);
+});
+
+test('tir visé : la direction tenue choisit le côté de la cage', () => {
+  for (const my of [-1, 1]) {
+    const { s, me } = solo();
+    const d = s.teams[0].dir;
+    Object.assign(me, { x: d * (GOAL_X - 8), y: 0, face: d > 0 ? 0 : Math.PI, vx: 0, vy: 0 });
+    s.puck.carrier = me.id;
+    Object.assign(s.puck, { x: me.x + d * 0.9, y: 0, vx: 0, vy: 0, z: 0 });
+    me.ctl = { ...IN, mx: d * 0.8, my: my * 0.6 };
+    doShoot(s, me, 0.2);
+    assert.equal(Math.sign(s.puck.vy), my, 'le palet part du côté demandé');
+    // Il vise l'intérieur du poteau, pas à côté de la cage.
+    const t = (d * GOAL_X - s.puck.x) / s.puck.vx;
+    assert.ok(Math.abs(s.puck.y + s.puck.vy * t) < 0.95, 'le tir reste cadré');
+  }
+});

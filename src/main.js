@@ -24,7 +24,7 @@ const TACTILE = estTactile();
 if (TACTILE) input.tactile = new Tactile($('tactile'));
 const hud = new Hud();
 const sound = new Sound();
-const settings = { jeu: 'complet', equipe: 'valence', adversaire: 'rethel', lieu: 'domicile', salle: 'club', humans: '1', difficulty: 'normal', period: '120', tie: 'prolongation', lines: 'auto', quality: 'auto', camera: 'proche', replays: 'oui', switch: 'auto', players: 'modele', sound: 'oui', mode: 'match', arbitre: 'assiste' };
+const settings = { jeu: 'complet', equipe: 'valence', adversaire: 'rethel', lieu: 'domicile', salle: 'club', humans: '1', difficulty: 'normal', period: '120', tie: 'prolongation', lines: 'auto', quality: 'auto', camera: 'proche', vibration: 'oui', replays: 'oui', switch: 'auto', players: 'modele', sound: 'oui', mode: 'match', arbitre: 'assiste' };
 // Modèle 3D des patineurs, chargé une fois. S'il manque, le jeu garde les joueurs simplifiés.
 // Suivi du chargement : l'écran de chargement montre combien de fichiers 3D sont arrivés.
 const loading = { done: 0, total: 0 };
@@ -281,6 +281,7 @@ async function start(depart = null) {
       new RefereeMode(state, view, seed, { deliver() {}, flush() {}, distant: enligne.arbitre, lecture: place !== 4 }, true)
     : null;
   input.simple = state.cfg.simple;
+  input.vibre = settings.vibration !== 'non';
   input.solo = n < 2 || net; // en ligne, chacun a son clavier entier
   view.setClips(await reactionClips);
   view.setQuality(settings.quality === 'auto' ? 'haute' : settings.quality);
@@ -312,9 +313,23 @@ async function start(depart = null) {
   requestAnimationFrame(frame);
 }
 
+/** Vibration des manettes (avenant L3) : tir, charge donnée ou reçue par le patineur dirigé, but. */
+function vibrer(e) {
+  if (e.type !== 'shot' && e.type !== 'hit' && e.type !== 'goal') return;
+  state.humans.forEach((h, i) => {
+    // En ligne, la seule manette de cet écran est celle de sa place.
+    const pad = net ? (h.seat === view.seat ? 0 : -1) : i;
+    if (pad < 0) return;
+    if (e.type === 'goal') input.vibrer(pad, 0.9, 450);
+    else if (e.type === 'shot' && e.by === h.selected) input.vibrer(pad, 0.25 + 0.5 * Math.min(1, e.speed / 30), 110);
+    else if (e.type === 'hit' && (e.a === h.selected || e.b === h.selected)) input.vibrer(pad, Math.min(1, 0.3 + e.force * 0.08), 180);
+  });
+}
+
 /** Remet les événements de la logique à l'affichage, au tableau et au son. */
 function deliver(events, silent = false) {
   for (const e of events) {
+    vibrer(e);
     view.onEvent(e);
     hud.onEvent(e);
     // Coup de sifflet déjà entendu (question du mode Arbitre, ou décision qui suit le sifflet de l'arbitre humain).

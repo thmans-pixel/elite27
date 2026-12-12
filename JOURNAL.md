@@ -20,3 +20,10 @@
 - Fichiers : src/render/figures.js, perso.js, view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
 - Piège : `regarder` (perso.js) fait `premultiply` sur le cou ; sans geste enregistré rien ne le reposait.
 - Prochaine étape : Thibault regarde `?demo=1` ; puis L3.
+
+## 2026-12-12 — nuage — Avenant L3 : jouabilité
+- Fait : élan en virage (4,5 m de rayon à pleine vitesse), tir visé, passe qui évite une ligne coupée, vibration de la manette ; l'ordinateur dérape pour un virage franc à pleine vitesse.
+- État : partiel — 161 tests ; 40 matchs en normal : 6,8 buts, 2,45 fautes ; rien n'a été joué manette en main, la vibration n'a pas pu être essayée (pas de manette dans le nuage).
+- Fichiers : src/sim/physics.js, src/input/input.js, src/main.js, index.html, tests/moves.test.js, README.md, CLAUDE.md, docs/specs/001-elite27.md.
+- Piège : sans le dérapage de l'ordinateur, l'élan faisait monter les obstructions de 1,9 à 3,3 par match.
+- Prochaine étape : Thibault joue un match et règle `latFast` (plus bas = virages plus larges).
