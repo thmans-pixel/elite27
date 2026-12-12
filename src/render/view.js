@@ -798,7 +798,25 @@ export class MatchView {
           ge.lk.pitch += (cible.pitch - ge.lk.pitch) * a;
           look = ge.lk;
         }
-      } else geste = this.boneAnim(p, ge, dt, { x: px, y: py }, face, src.phase);
+      } else {
+        geste = this.boneAnim(p, ge, dt, { x: px, y: py }, face, src.phase);
+        // Patineur (avenant L2) : il suit le palet des yeux quand il ne le porte pas (±60° de côté).
+        if (p.status === 'rink' && k.carrier !== p.id) {
+          const d = Math.hypot(px - x, py - y);
+          let yaw = Math.atan2(py - y, px - x) - face;
+          yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+          const cible = d > 0.5 && Math.abs(yaw) < 2.4 ? { yaw: Math.max(-1.05, Math.min(1.05, yaw)), pitch: Math.max(-0.35, Math.min(0.1, Math.atan2(k.z - 1.5, d))) } : { yaw: 0, pitch: 0 };
+          const a = Math.min(1, dt / 0.25);
+          ge.lk ??= { yaw: 0, pitch: 0 };
+          ge.lk.yaw += (cible.yaw - ge.lk.yaw) * a;
+          ge.lk.pitch += (cible.pitch - ge.lk.pitch) * a;
+          look = ge.lk;
+        } else if (ge.lk) {
+          ge.lk.yaw *= 1 - Math.min(1, dt / 0.2);
+          ge.lk.pitch *= 1 - Math.min(1, dt / 0.2);
+          look = ge.lk;
+        }
+      }
       ge.shot = Math.max(0, ge.shot - dt);
       ge.pass = Math.max(0, ge.pass - dt);
       ge.poke = Math.max(0, ge.poke - dt);
@@ -881,8 +899,19 @@ export class MatchView {
     this.shown = s.players;
     const humanSel = this.marks ?? new Map(s.humans.map((h, i) => [h.selected, RING[h.seat ?? i]]));
     this.moi = (s.humans.find((h) => h.seat === this.seat) ?? (this.seat == null ? s.humans[0] : null))?.selected ?? null;
-    const px = lerp(this.prevPuck.x, k.x, alpha);
-    const py = lerp(this.prevPuck.y, k.y, alpha);
+    let px = lerp(this.prevPuck.x, k.x, alpha);
+    let py = lerp(this.prevPuck.y, k.y, alpha);
+    // Dribble (avenant L2) : le porteur fait aller et venir le palet sur sa palette, à l'affichage seulement.
+    const c = k.carrier >= 0 && s.phase === 'play' ? s.players[k.carrier] : null;
+    const drib = c && !c.goalie && !(c.charge > 0) ? 1 - Math.min(1, Math.hypot(c.vx, c.vy) / 9) * 0.6 : 0;
+    this.drib = (this.drib ?? 0) + (drib - (this.drib ?? 0)) * Math.min(1, dt * (drib ? 6 : 20));
+    if (c) this.dribFace = c.face;
+    if (this.drib > 0.01 && this.dribFace != null) {
+      // Après un tir ou une passe, l'écart s'efface en quelques centièmes de seconde, sans saut.
+      const o = Math.sin(this.time * 7.5) * 0.13 * this.drib;
+      px += -Math.sin(this.dribFace) * o;
+      py += Math.cos(this.dribFace) * o;
+    }
     this.drawPlayers(s, s.players, this.prev, k, px, py, alpha, dt, this.gest, humanSel);
 
     this.puck.position.set(px, 0.02 + lerp(this.prevPuck.z, k.z, alpha), py);

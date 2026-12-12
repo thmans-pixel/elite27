@@ -452,7 +452,8 @@ export function poseFigure(fig, s) {
   u.carve = (u.carve ?? 0) + (carve - (u.carve ?? 0)) * k(8);
   const tight = u.referee ? 0 : Math.min(1, Math.abs(u.carve) / 0.61);
   // Bassin : 90 % de la hauteur debout au repos, 80 % à pleine vitesse, 75 % dans un virage serré (avenant K).
-  const hipSkater = 0.95 - 0.11 * stride - 0.05 * tight - 0.1 * charge - lowered;
+  // Avenant L2 : à l'arrêt, le patineur attend en position de hockeyeur, genoux fléchis (89 %), pas debout.
+  const hipSkater = (u.referee ? 0.95 : 0.95 - 0.06 * (1 - stride)) - 0.11 * stride - 0.05 * tight - 0.1 * charge - lowered;
   const leanSkater = u.referee ? 0.08 + speed * 0.02 : 0.34 + Math.min(0.28, speed * 0.04) + charge * 0.22;
   let hipH = gk * (0.93 - 0.09 * st1 - 0.1 * st2) + (1 - gk) * hipSkater;
   let lean = gk * (0.14 + 0.26 * st1 + 0.2 * st2) + (1 - gk) * leanSkater;
