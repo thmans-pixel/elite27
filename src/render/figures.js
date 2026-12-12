@@ -394,16 +394,26 @@ export function poseFigure(fig, s) {
   const k = (rate) => (u.first ? 1 : Math.min(1, dt * rate));
   const scale = fig.scale.x || 1;
   const speed = Math.hypot(s.vx, s.vy);
-  const cf = Math.cos(s.face);
-  const sf = Math.sin(s.face);
+  // Dérapage (avenant L2) : le corps se met en travers de la course, du côté où le joueur regardait déjà, au lieu
+  // de garder les jambes dans l'axe avec les seuls patins tournés. `face` est l'orientation du corps affiché.
+  let face = s.face;
+  if ((u.skid ?? 0) > 0.001 && speed > 0.3) {
+    const vel = Math.atan2(s.vy, s.vx);
+    const d = Math.atan2(Math.sin(s.face - vel), Math.cos(s.face - vel));
+    if (!u.skidSide || Math.abs(d) > 0.5) u.skidSide = d < 0 ? -1 : 1;
+    const want = vel + u.skidSide * 1.35;
+    face = s.face + Math.atan2(Math.sin(want - s.face), Math.cos(want - s.face)) * u.skid;
+  } else u.skidSide = 0;
+  const cf = Math.cos(face);
+  const sf = Math.sin(face);
   fig.position.set(s.x, 0, s.y);
-  fig.rotation.y = -s.face;
+  fig.rotation.y = -face;
   const fwd = (s.vx * cf + s.vy * sf) / scale;
   const lat = (-s.vx * sf + s.vy * cf) / scale;
   const toLocal = (wx, wy, out) => out.set(((wx - s.x) * cf + (wy - s.y) * sf) / scale, 0, (-(wx - s.x) * sf + (wy - s.y) * cf) / scale);
 
   u.phase += speed * dt * 1.25;
-  const stride = Math.min(1, speed / 5) * (u.referee ? 0.45 : 1); // l'arbitre patine sans forcer
+  const stride = Math.min(1, speed / 5) * (u.referee ? 0.45 : 1) * (1 - (u.skid ?? 0)); // l'arbitre patine sans forcer ; en dérapage, plus de foulée
   const charge = s.charge ?? 0;
   // Animation enregistrée : on en tire la hauteur du bassin, l'inclinaison du buste, les pieds et les mains.
   const C = s.clip && s.clip.w > 0.001 ? s.clip : null;
@@ -437,7 +447,10 @@ export function poseFigure(fig, s) {
   // Bassin et buste.
   const skid = s.skid ? 1 : 0;
   u.skid += (skid - u.skid) * k(14);
-  const lowered = Math.max(u.skid * 0.12, s.check ? 0.08 : 0);
+  // Patinage arrière (avenant L2) : assis, buste redressé, patins écartés.
+  u.backK = (u.backK ?? 0) + ((s.back ? 1 : 0) - (u.backK ?? 0)) * k(8);
+  const backK = u.backK;
+  const lowered = Math.max(u.skid * 0.17, s.check ? 0.08 : 0, backK * 0.05);
   // Gardien : de détendu (0) à position basse (2), en passant par la position de base (1).
   u.stance += ((s.stance ?? 1) - u.stance) * k(5);
   const st1 = Math.min(1, u.stance);
@@ -460,12 +473,12 @@ export function poseFigure(fig, s) {
   if (s.poke) lean += 0.45 * Math.sin(Math.PI * s.poke.k);
   if (s.signal && s.signal.code === 'TRE' && s.signal.k < 0.62) lean += 0.55 * Math.min(1, s.signal.k * 6, (0.62 - s.signal.k) * 8); // l'arbitre se penche pour frapper sa jambe
   if (s.check) lean += 0.35; // charge : épaule en avant
-  if (s.back) lean -= 0.12;
+  lean -= 0.16 * backK;
   if (F) lean += F.code === 'TRE' ? 0.5 * fEnv : F.code === 'CIN' ? 0.28 * ease(clamp((F.k - 0.4) / 0.2, 0, 1)) * (1 - clamp((F.k - 0.8) / 0.2, 0, 1)) : -0.14 * fEnv;
   if (R && R.kind === 'retenu') lean -= 0.55 * env; // tiré en arrière
   if (R && R.kind === 'cingle') lean += 0.32 * env; // recroquevillé
   if (R && R.kind === 'cingle') hipH -= 0.07 * env;
-  lean -= 0.22 * u.skid; // dérapage : le corps se retient en arrière
+  lean -= 0.1 * u.skid; // dérapage : buste un peu redressé, le corps se retient vers l'arrière de la course (roulis)
   if (s.shot != null) lean += 0.38 * Math.sin(Math.PI * Math.min(1, s.shot * 1.2));
   hipH = hipH + (0.52 - hipH) * down;
   lean = lean + (0.1 - lean) * down;
@@ -493,11 +506,14 @@ export function poseFigure(fig, s) {
   // Esquive, réaction et appuis latéraux gardent leur limite d'avant (±0,45) ; seul le virage en carre va plus loin.
   let rollTarget = clamp(s.back ? 0 : clamp(lat * 0.05, -0.2, 0.2) * (1 - u.skid) + (s.dodge ?? 0) * 0.35, -0.45, 0.45);
   if (R && R.kind === 'vacille') rollTarget = clamp(rollTarget + (R.side || 1) * 0.42 * Math.sin(rk * Math.PI * 2.5) * (1 - rk), -0.45, 0.45); // déporté, il se rattrape
-  if (!s.back) rollTarget += carve;
+  if (!s.back) rollTarget += carve * (1 - u.skid);
+  // Dérapage : le corps, en travers, se couche à l'opposé de la course pour freiner sur les carres.
+  const skidDir = Math.abs(lat) > 0.2 ? Math.sign(lat) : 0; // côté (local) vers lequel le joueur glisse
+  rollTarget -= skidDir * 0.34 * u.skid;
   if (pin + slump > 0) rollTarget = (R.side || 1) * (0.3 * pin + 0.12 * slump);
   if (C) rollTarget = rollTarget + (Math.atan2(_spine.z, Math.hypot(_spine.x, _spine.y)) - rollTarget) * cw;
   u.roll += (clamp(rollTarget, C ? -1.5 : -0.7, C ? 1.5 : 0.7) - u.roll) * k(C ? 30 : 8);
-  _pelvis.set((-0.1 * Math.sin(u.lean) - 0.1 * u.skid) * (1 - cw) + _clip.bassin.x * cw, u.hipH * Math.cos(u.roll * (1 - cw)), u.hipH * Math.sin(u.roll) * (1 - cw) + _clip.bassin.z * cw);
+  _pelvis.set(-0.1 * Math.sin(u.lean) * (1 - cw) + _clip.bassin.x * cw, u.hipH * Math.cos(u.roll * (1 - cw)), u.hipH * Math.sin(u.roll) * (1 - cw) + _clip.bassin.z * cw);
   u.upper.position.copy(_pelvis);
   // Le buste tourne vers la crosse à l'armé, puis se déroule vers la cible au tir.
   let twist = 0.75 * ease(Math.min(1, charge));
@@ -523,9 +539,17 @@ export function poseFigure(fig, s) {
     // Jamais plus serré que la largeur des jambières, même quand le gardien patine vers son banc. Le patineur
     // écarte les patins avec la vitesse et dans les virages serrés.
     const wide = u.goalie ? 0.25 + gk * (0.06 * st1 + 0.07 * st2) : 0.17 + 0.08 * stride + 0.04 * tight;
-    L.target.set(0.04 - 0.36 * stride * push + 0.14 * stride * rec, ANKLE + 0.05 * stride * rec, sgn * (wide + 0.2 * stride * push));
+    // La poussée part en diagonale, vers l'extérieur et l'arrière (avenant L2), pas droit derrière.
+    L.target.set(0.04 - 0.27 * stride * push + 0.12 * stride * rec, ANKLE + 0.05 * stride * rec, sgn * (wide + 0.3 * stride * push - 0.04 * stride * rec));
     L.pole.set(1, 0.1, sgn * (0.25 + 0.35 * gk)); // gardien : genoux écartés comme les patins, les jambières restent parallèles
     let yaw = -sgn * 0.5 * stride * push;
+    if (backK > 0.01) {
+      // Patinage arrière : les patins ne quittent pas le sol, ils dessinent des demi-cercles (talon vers l'extérieur
+      // puis retour sous le corps), l'un après l'autre.
+      _t.set(0.05 + 0.07 * stride * ph, ANKLE, sgn * (wide + 0.1 + 0.16 * stride * push));
+      L.target.lerp(_t, backK);
+      yaw = yaw * (1 - backK) + sgn * 0.38 * stride * Math.sin(Math.min(Math.PI, push * Math.PI)) * backK;
+    }
     if (cross > 0.001) {
       // Croisé : le patin extérieur pousse vers l'extérieur, puis se lève et passe devant l'autre pour se poser en
       // dedans ; pendant qu'il est en l'air, le patin intérieur pousse sous le corps vers l'extérieur, puis revient.
@@ -550,9 +574,16 @@ export function poseFigure(fig, s) {
     // Les patins suivent un peu le corps vers l'intérieur.
     L.target.z += (0.25 * zShift) / D.k;
     if (u.skid > 0.01) {
-      // Dérapage : les deux patins en travers, devant le corps.
-      L.target.lerp(_t.set(0.3 + (sgn > 0 ? 0.08 : -0.08), ANKLE, sgn * 0.2), u.skid);
-      yaw = yaw * (1 - u.skid) + 1.35 * u.skid;
+      // Dérapage : le corps est en travers ; les deux patins, parallèles, freinent du côté de la course, genoux
+      // fléchis, le patin de devant (côté course) plus loin que l'autre.
+      L.target.lerp(_t.set(0.03 + sgn * skidDir * 0.05, ANKLE, sgn * 0.25 + skidDir * (sgn === skidDir ? 0.13 : 0.05)), u.skid);
+      yaw *= 1 - u.skid;
+    }
+    if (charge > 0.01 && !u.goalie) {
+      // Armé du tir : appuis plus larges, le pied côté main du haut un peu en avant.
+      const c = ease(Math.min(1, charge));
+      L.target.x += -sgn * 0.07 * c;
+      L.target.z += sgn * 0.07 * c;
     }
     if (down > 0.01) {
       // Papillon : les deux genoux au sol, serrés au centre ; les jambières partent droit sur les côtés, à plat,
@@ -818,7 +849,10 @@ export function poseFigure(fig, s) {
     u.blocker.position.x += 0.07;
   }
 
-  u.look = s.look ?? null; // gardien : regard vers le palet { yaw, pitch }, posé sur le cou et la tête
+  u.look = s.look ?? null;
+  // Tête d'aplomb (avenant L2) : dans un virage ou un dérapage, elle ne se couche pas autant que le corps.
+  if (!u.goalie && !C && fall < 0.05 && Math.abs(u.roll) > 0.03) u.look = { yaw: u.look?.yaw ?? 0, pitch: u.look?.pitch ?? 0, roll: -u.roll * 0.55 };
+  // gardien : regard vers le palet { yaw, pitch }, posé sur le cou et la tête
   u.anim = s.anim ?? null; // geste enregistré (modèles de Blender) : { name, t, w, full }
   if (u.model) u.model.drive(u);
   if (u.pads) u.legs.forEach((L, i) => u.padModel.place(u.pads[i], L.kneeP, L.foot, D.shin + D.ankle * 0.95, D.ankle * 0.62));

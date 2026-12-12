@@ -23,7 +23,7 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Le rendu se contrôle dans un navigateur : `python3 tools/serveur.py` (port 8027, sans cache navigateur), puis `?demo=1`.
 - Les poses des figurines se contrôlent sur `tools/poses.html` (toutes côte à côte ; `?vue=cote`, `?vue=dos`) :
   toute nouvelle pose s'y ajoute. `?planche=fautes` : gestes de crosse fautifs et réactions de la victime ;
-  `?planche=arbitre` : gestes officiels ; `?planche=virages` : virages et croisé décomposé (avenant K) ; `?seq=accrocher|cinglage|trebucher|balustrade|signal&code=CBA` : un geste
+  `?planche=arbitre` : gestes officiels ; `?planche=virages` : virages et croisé décomposé (avenant K) ; `?planche=mouvements` : toutes les conditions de mouvement du patineur (avenant L2 ; `&seule=N` : une seule, au centre) ; `?seq=accrocher|cinglage|trebucher|balustrade|signal&code=CBA` : un geste
   décomposé.
 - Les fichiers livrés par Blender se contrôlent avant d'entrer dans le dépôt : `node tools/modele/controle.mjs
   fichier.glb` (règles dans `src/render/conformite.js`, tirées de `docs/3d/brief-blender.md`) et
@@ -40,6 +40,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Virages à l'écran (avenant K) : dans `poseFigure`, `carve` (inclinaison jusqu'à 35°, lissée dans `u.carve`), hanches
   qui suivent le bassin couché (`zShift`, `rr`), croisé (`cross`) et patins sur leur carre (`L.tilt`, lu aussi par
   `perso.js` et `model.js`). Affichage seulement : la logique et le rayon des virages ne changent pas.
+- Postures (avenant L2) : en dérapage, `poseFigure` tourne le corps en travers de la course (`face` local, `u.skidSide`) ;
+  patinage arrière dans `u.backK` ; regard des patineurs dans `drawPlayers` (`ge.lk`), tête d'aplomb par `look.roll`.
+  Le cou (`Neck`) n'est posé par aucun os calculé : `drive` le remet au repos (`cou0`) avant `regarder`.
 - Patinage : `moveSkaters` (physics.js) lit `p.ctl` (mx, my, skid, dodge, check, back). Le joueur roule dans
   l'axe de `p.face` ; ne pas réintroduire de glisse dans toutes les directions.
 - Le palet a une hauteur (`puck.z`, `puck.vz`) : tout nouveau contact avec le palet doit en tenir compte.

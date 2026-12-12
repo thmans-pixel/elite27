@@ -315,7 +315,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     shY: rest.LeftArm.p.y - hanches.y,
     shZ: Math.abs(rest.LeftArm.p.z - rest.RightArm.p.z) / 2,
     neckY: rest.Neck.p.y - hanches.y,
-    grip: 0.32,
+    grip: 0.4, // écart des mains sur le manche (46 cm à l'échelle du match)
   };
   dims.k = (dims.thigh + dims.shin + dims.ankle) / 1.05;
 
@@ -357,10 +357,12 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     mesh.add(inst);
     const os = {};
     const local0 = {}; // position de repos de chaque os dans son parent
+    let cou0 = null; // rotation de repos du cou : sans geste enregistré, rien d'autre ne le repose avant le regard
     inst.traverse((o) => {
       if (o.isBone) {
         os[o.name] = o;
         local0[o.name] = o.position.clone();
+        if (o.name === 'Neck') cou0 = o.quaternion.clone();
       }
       if (o.isSkinnedMesh) {
         // L'arbitre a sa tenue peinte dans sa texture : rien à teinter.
@@ -491,6 +493,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       const hips = put('Hips', ARM, tmpQ, tmpP);
       // Tête : elle suit le buste, plus le hochement de la figurine.
       const neck = rigid('Neck', hips, 'Hips');
+      if (cou0 && os.Neck) os.Neck.quaternion.copy(cou0); // sinon le regard s'y ajouterait image après image
       tmpQ.copy(UPQ).multiply(_q.setFromEuler(_e.set(0, 0, u.headPivot.rotation.z))).multiply(rest.Head.q);
       const hw = rigid('Head', hips, 'Hips');
       put('Head', neck, tmpQ, tmpP.copy(hw.p));
@@ -536,14 +539,14 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
           st.mesh.matrix.compose(sp.lerp(cp, an.w), sq.slerp(cq, an.w), ss.lerp(cs, an.w));
         }
       }
-      if (u.look && (u.look.yaw || u.look.pitch)) regarder(u.look);
+      if (u.look && (u.look.yaw || u.look.pitch || u.look.roll)) regarder(u.look);
     }
     /**
      * Regard : tourne le cou (40 %) puis la tête (60 %) de `yaw` (de côté, vers la gauche du joueur si positif dans
      * le repère du jeu) et `pitch` (vers le haut), dans le repère de la figurine (face vers +x), par-dessus la pose.
      */
     const lq = new THREE.Quaternion(), lp = new THREE.Quaternion(), lr = new THREE.Quaternion(), lf = new THREE.Quaternion();
-    const AXE_Y = new THREE.Vector3(0, 1, 0), AXE_Z = new THREE.Vector3(0, 0, 1);
+    const AXE_Y = new THREE.Vector3(0, 1, 0), AXE_Z = new THREE.Vector3(0, 0, 1), AXE_X = new THREE.Vector3(1, 0, 0);
     function regarder(look) {
       mesh.parent.updateWorldMatrix(true, false);
       mesh.parent.getWorldQuaternion(lf);
@@ -552,6 +555,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         if (!b) continue;
         // Rotation voulue dans le repère de la figurine, ramenée dans celui du parent de l'os.
         lr.setFromAxisAngle(AXE_Y, -look.yaw * part).multiply(lq.setFromAxisAngle(AXE_Z, look.pitch * part));
+        if (look.roll) lr.premultiply(lp.setFromAxisAngle(AXE_X, look.roll * part)); // tête d'aplomb quand le corps se couche
         lr.premultiply(lf).multiply(lq.copy(lf).invert()); // dans le monde
         b.parent.updateWorldMatrix(true, false);
         b.parent.getWorldQuaternion(lp);

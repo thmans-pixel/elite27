@@ -801,11 +801,12 @@ export class MatchView {
       } else {
         geste = this.boneAnim(p, ge, dt, { x: px, y: py }, face, src.phase);
         // Patineur (avenant L2) : il suit le palet des yeux quand il ne le porte pas (±60° de côté).
-        if (p.status === 'rink' && k.carrier !== p.id) {
+        if (p.status === 'rink' && k.carrier !== p.id && !(p.stun > 0) && !ge.react && !ge.foul && !p.kneeling) {
           const d = Math.hypot(px - x, py - y);
           let yaw = Math.atan2(py - y, px - x) - face;
           yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-          const cible = d > 0.5 && Math.abs(yaw) < 2.4 ? { yaw: Math.max(-1.05, Math.min(1.05, yaw)), pitch: Math.max(-0.35, Math.min(0.1, Math.atan2(k.z - 1.5, d))) } : { yaw: 0, pitch: 0 };
+          // ±40° au plus : au-delà, un joueur tourne les épaules, pas le cou. Palet dans le dos : il regarde devant lui.
+          const cible = d > 0.5 && Math.abs(yaw) < 1.9 ? { yaw: Math.max(-0.7, Math.min(0.7, yaw)), pitch: Math.max(-0.2, Math.min(0.1, Math.atan2(k.z - 1.5, d))) } : { yaw: 0, pitch: 0 };
           const a = Math.min(1, dt / 0.25);
           ge.lk ??= { yaw: 0, pitch: 0 };
           ge.lk.yaw += (cible.yaw - ge.lk.yaw) * a;
