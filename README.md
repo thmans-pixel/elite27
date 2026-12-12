@@ -61,7 +61,10 @@ Simplifiés » revient aux figurines ; c'est aussi ce qui s'affiche si le modèl
 
 Réglage « Qualité » au menu : Haute, Moyenne, Basse, ou Automatique (départ en Haute, un cran de moins si le
 jeu ne tient pas 40 images par seconde sur quatre secondes de jeu ; pas de remontée en cours de match).
-La touche F3 affiche les images par seconde. Après un but, les trois dernières secondes sont rejouées à
+Réglage « Caméra » : Proche (par défaut : plus près du jeu, elle anticipe la course du palet et tremble un peu sur
+un tir fort ou une charge) ou Large (la caméra d'avant). En qualité haute et moyenne, la salle se reflète sur les
+casques, les crosses et la piste, le palet laisse une traînée sur un tir fort, les dérapages font une gerbe et le
+public mitraille un but de flashs ; rien de cela en qualité basse. La touche F3 affiche les images par seconde. Après un but, les trois dernières secondes sont rejouées à
 mi-vitesse (réglage « Ralentis ») ; la logique du match attend pendant ce temps.
 
 ## Saison

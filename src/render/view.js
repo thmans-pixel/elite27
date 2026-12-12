@@ -7,6 +7,8 @@ import { HW, HL, DT } from '../sim/geometry.js';
 import { offRinkPos, periodLabel } from '../sim/state.js';
 import { GOAL_X, boardInfo } from '../sim/geometry.js';
 import { Crowd } from './crowd.js';
+import { Effets } from './effets.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Garde des poteaux (livraison Blender du 16 novembre 2026) : origine du gardien dans le repère de la cage.
 const POTEAU_X = 0.09; // de côté, vers le poteau gardé
@@ -35,9 +37,10 @@ const fondu = (t, d, entree = 0.06, sortie = 0.12) => Math.max(0, Math.min(1, t 
 
 /** Réglages de qualité : finesse de l'image, ombres, part du public affichée et animée. */
 export const QUALITY = {
-  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true },
-  moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true },
-  basse: { ratio: 1, shadow: 0, crowd: 0.35, animated: false },
+  // env : reflets de la salle (avenant L1) ; effets : traînée, gerbe, flashs.
+  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true },
+  moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true, env: 1, effets: true },
+  basse: { ratio: 1, shadow: 0, crowd: 0.35, animated: false, env: 0, effets: false },
 };
 export const QUALITY_ORDER = ['haute', 'moyenne', 'basse'];
 
@@ -73,7 +76,16 @@ export class MatchView {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xbfc7cf);
+    // Fond sombre de salle : plus de vide clair derrière les murs (avenant L1).
+    this.scene.background = new THREE.Color(0x2b2e35);
+    this.scene.fog = new THREE.Fog(0x2b2e35, 70, 140);
+    // Reflets de la salle sur casques, crosses, cage et balustrade.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.camMode = 'proche'; // 'large' : la caméra d'avant l'avenant L1
+    this.shake = 0;
+    this.lead = { x: 0, y: 0, px: null, py: null };
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 4, 140);
     // Nom du porteur en bas de l'écran (etiqueter).
     this.kits = kits;
@@ -87,7 +99,8 @@ export class MatchView {
     this.lookZ = 0;
     this.zoom = 0;
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x59606b, 0.75));
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x59606b, 0.75);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xfff6e8, 1.55);
     sun.position.set(-8, 30, 14);
     sun.castShadow = true;
@@ -101,6 +114,7 @@ export class MatchView {
     sc.far = 60;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 3; // ombres adoucies
     this.scene.add(sun);
     this.sun = sun;
     const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
@@ -110,10 +124,18 @@ export class MatchView {
     const home = state.cfg.teams[0];
     // Nom écrit sur la balustrade : la salle du club qui reçoit, ou celui de la salle de la finale.
     this.arena = buildArena(this.scene, { salle: decor?.nom ?? home.salle, decor });
+    // La piste ne prend qu'un peu des reflets : un léger brillant, sans la délaver (avenant L1). Avec sa propre
+    // carte, son intensité ne suit pas celle de la scène (posée dans setQuality).
+    this.pisteMats = [];
+    this.scene.traverse((o) => {
+      const m = o.isMesh ? o.material : null;
+      if (m && m.name === 'M_Piste') this.pisteMats.push(m);
+    });
     this.filets = new Filets(this.arena.cages ?? []); // filets qui bougent quand le palet les frappe
     this.salle = !!decor?.salle;
     this.benchT = [0, 0]; // temps pendant lequel chaque banc fête un but
     this.crowd = new Crowd(this.scene, kits[0].maillot, kits[1].maillot, decor?.public ?? null, decor?.flag ?? null);
+    this.effets = new Effets(this.scene, this.crowd.people);
     this.time = 0;
     this.quality = 'haute';
     // Ralenti : les derniers instants du jeu, pas à pas, et la relecture en cours.
@@ -224,6 +246,16 @@ export class MatchView {
       this.sun.shadow.map = null;
     }
     this.crowd.setLevel(q.crowd, q.animated);
+    // Reflets : la lumière d'ambiance baisse d'autant, pour garder la même clarté d'ensemble.
+    this.scene.environment = q.env ? this.envMap : null;
+    this.scene.environmentIntensity = 0.45;
+    this.hemi.intensity = q.env ? 0.6 : 0.75;
+    for (const m of this.pisteMats) {
+      m.envMap = q.env ? this.envMap : null;
+      m.envMapIntensity = 0.12;
+      m.needsUpdate = true;
+    }
+    this.effets.setEnabled(q.effets);
     this.resize();
   }
 
@@ -388,6 +420,9 @@ export class MatchView {
     this.gesture(this.gest, e, this.state.players);
     this.refSignal(e);
     if (e.type === 'goal') this.zoom = 1;
+    this.effets.onEvent(e);
+    if (e.type === 'shot' && e.speed > 22) this.shake = Math.max(this.shake, 0.12);
+    if (e.type === 'hit' && e.force > 5) this.shake = Math.max(this.shake, Math.min(0.3, e.force * 0.03));
   }
 
   /** Déclenche le geste ou la réaction qu'un événement de la logique appelle (en direct comme au ralenti). */
@@ -894,17 +929,53 @@ export class MatchView {
       poseFigure(ref.fig, { ...r, dt, armUp: armUp && !this.refModel?.clips, signal, anim });
     }
 
+    // Effets : traînée du palet, gerbe des patineurs qui dérapent.
+    for (const p of s.players) {
+      if (p.status !== 'rink' || !p.skid) continue;
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp > 2.5) this.effets.skid(p.x, p.y, p.vx, p.vy, dt);
+    }
+    this.effets.update(dt, this.puck);
+
     // Caméra de retransmission : elle suit le palet en travelling, côté table de marque.
     // Le point visé reste proche de l'aplomb de la caméra : la piste est toujours vue de face, jamais en biais.
+    // En « proche » (avenant L1), elle est plus basse et plus près, et anticipe la course du palet.
+    const proche = this.camMode !== 'large';
     const follow = Math.min(1, dt * 3.2);
-    this.camX += (Math.max(-17, Math.min(17, px * 0.8)) - this.camX) * follow;
-    const aim = this.camX + Math.max(-4, Math.min(4, (px - this.camX) * 0.6));
+    let ax = px;
+    let ay = py;
+    if (proche && dt > 0) {
+      const L = this.lead;
+      if (L.px != null) {
+        const vx = (px - L.px) / dt;
+        const vy = (py - L.py) / dt;
+        const t = Math.min(1, dt * 2);
+        L.x += (Math.max(-5, Math.min(5, vx * 0.35)) - L.x) * t;
+        L.y += (Math.max(-3, Math.min(3, vy * 0.25)) - L.y) * t;
+      }
+      L.px = px;
+      L.py = py;
+      ax += L.x;
+      ay += L.y;
+    }
+    this.camX += (Math.max(-17, Math.min(17, ax * 0.8)) - this.camX) * follow;
+    const aim = this.camX + Math.max(-4, Math.min(4, (ax - this.camX) * 0.6));
     this.lookX += (aim - this.lookX) * follow;
-    this.lookZ += (py * 0.3 - this.lookZ) * follow;
+    this.lookZ += (ay * 0.3 - this.lookZ) * follow;
     this.zoom = Math.max(0, this.zoom - dt * 0.28);
-    const z = Math.min(1, this.zoom) * 0.22;
-    this.camera.position.set(this.camX, 13.2 * (1 - z * 0.5), HW + 15.5 * (1 - z));
-    this.camera.lookAt(this.lookX, 0.6, this.lookZ + 0.4);
+    // Près des cages, la caméra proche se resserre un peu.
+    const nearGoal = proche ? Math.max(0, Math.min(1, (Math.abs(px) - 12) / 8)) * 0.35 : 0;
+    const z = Math.max(Math.min(1, this.zoom), nearGoal) * 0.22;
+    const height = proche ? 10.6 : 13.2;
+    const back = proche ? 12.2 : 15.5;
+    this.camera.position.set(this.camX, height * (1 - z * 0.5), HW + back * (1 - z));
+    this.camera.lookAt(this.lookX, 0.6, this.lookZ + (proche ? 0.9 : 0.4));
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      const a = this.shake * 0.35;
+      this.camera.position.x += Math.sin(this.time * 71) * a;
+      this.camera.position.y += Math.sin(this.time * 53 + 1) * a;
+    }
 
     const mm = Math.floor(s.clock / 60);
     const ss = Math.floor(s.clock % 60);
