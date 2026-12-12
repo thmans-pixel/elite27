@@ -6,3 +6,17 @@
 - Fichiers : src/render/figures.js, view.js, perso.js, model.js, tools/poses.html, docs/specs/001-elite27.md (section K), CLAUDE.md.
 - Piège : la caméra du match a near = 4 (casques coupés en capture rapprochée) ; l'arbitre n'avait pas de `turn` avant ce lot.
 - Prochaine étape : Thibault regarde un match (`?demo=1`) et dit si l'inclinaison lui va ; un seul nombre la règle.
+
+## 2026-12-12 — nuage — Avenant L (proposé) : rendu et postures
+- Fait : avenant L écrit (à valider) ; L1 rendu (reflets RoomEnvironment, fond sombre, caméra « Proche » par défaut, traînée, gerbe, flashs) ; L2 postures (position de hockeyeur à l'arrêt, regard vers le palet, dribble affiché). L'armé qui monte avec la charge existait déjà.
+- État : partiel — 159 tests, simulation identique à main ; vu en capture sans carte graphique (swiftshader), images/s pas mesurées ; L3 (logique) attend la validation.
+- Fichiers : src/render/view.js, effets.js, figures.js, vendor/three/addons/environments/RoomEnvironment.js, index.html, src/main.js, README.md.
+- Piège : avec `scene.environment`, Three.js impose `scene.environmentIntensity` à tout matériau sans `envMap` propre ; la piste a donc sa propre carte (`pisteMats`).
+- Prochaine étape : Thibault regarde `?demo=1` et valide L ; puis L3.
+
+## 2026-12-12 — nuage — Avenant L2 repris : postures contrôlées mouvement par mouvement
+- Fait : planche `?planche=mouvements` (27 conditions, `&seule=N`) ; cou qui se tordait image après image corrigé (`cou0`) ; dérapage en travers ; patinage arrière ; poussée en diagonale ; tête d'aplomb ; regard limité à 40°.
+- État : partiel — 159 tests, simulation identique à main ; contrôlé sur la planche et en capture de match, pas en mouvement à 60 i/s ; le contrôle par le calcul de l'avenant K (98 % de la jambe) n'a pas été refait.
+- Fichiers : src/render/figures.js, perso.js, view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : `regarder` (perso.js) fait `premultiply` sur le cou ; sans geste enregistré rien ne le reposait.
+- Prochaine étape : Thibault regarde `?demo=1` ; puis L3.

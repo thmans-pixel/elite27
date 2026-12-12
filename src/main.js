@@ -24,7 +24,7 @@ const TACTILE = estTactile();
 if (TACTILE) input.tactile = new Tactile($('tactile'));
 const hud = new Hud();
 const sound = new Sound();
-const settings = { jeu: 'complet', equipe: 'valence', adversaire: 'rethel', lieu: 'domicile', salle: 'club', humans: '1', difficulty: 'normal', period: '120', tie: 'prolongation', lines: 'auto', quality: 'auto', replays: 'oui', switch: 'auto', players: 'modele', sound: 'oui', mode: 'match', arbitre: 'assiste' };
+const settings = { jeu: 'complet', equipe: 'valence', adversaire: 'rethel', lieu: 'domicile', salle: 'club', humans: '1', difficulty: 'normal', period: '120', tie: 'prolongation', lines: 'auto', quality: 'auto', camera: 'proche', replays: 'oui', switch: 'auto', players: 'modele', sound: 'oui', mode: 'match', arbitre: 'assiste' };
 // Modèle 3D des patineurs, chargé une fois. S'il manque, le jeu garde les joueurs simplifiés.
 // Suivi du chargement : l'écran de chargement montre combien de fichiers 3D sont arrivés.
 const loading = { done: 0, total: 0 };
@@ -284,6 +284,7 @@ async function start(depart = null) {
   input.solo = n < 2 || net; // en ligne, chacun a son clavier entier
   view.setClips(await reactionClips);
   view.setQuality(settings.quality === 'auto' ? 'haute' : settings.quality);
+  view.camMode = settings.camera;
   meter.auto = !QUALITY_ORDER.includes(settings.quality);
   $('menu').hidden = true;
   $('season').hidden = true;

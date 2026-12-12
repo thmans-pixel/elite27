@@ -109,12 +109,44 @@
           ...[0, 1, 2, 3, 4].map((i) => [`croisé (+) temps ${i + 1}`, { vx: 6, turn: 4, phase: (i * 2 * Math.PI) / 5 }]),
           ...[0, 1, 2, 3, 4].map((i) => [`croisé (−) temps ${i + 1}`, { vx: 6, turn: -4, phase: (i * 2 * Math.PI) / 5 }]),
         ],
+        // Avenant L2 : toutes les conditions de mouvement du patineur (moveSkaters), foulée décomposée.
+        mouvements: [
+          ['arrêt', {}],
+          ['lent', { vx: 2, phase: 1.2 }],
+          ...[0, 1, 2].map((i) => [`patinage temps ${i + 1}`, { vx: 7, phase: (i * Math.PI) / 3 + 0.5 }]),
+          ['sprint', { vx: 9, phase: 1.6 }],
+          ['porteur lent', { vx: 2, puck: true, phase: 1.2 }],
+          ['porteur rapide', { vx: 7, puck: true, phase: 1.6 }],
+          ['arrière', { vx: -4, back: true, phase: 1.2 }],
+          ['arrière temps 2', { vx: -4, back: true, phase: 2.8 }],
+          ['virage léger', { vx: 7, turn: 1.2, phase: 1.6 }],
+          ['virage serré', { vx: 6, turn: 4.5, phase: 1.6 }],
+          ['dérapage', { vx: 5, skid: true }],
+          ['dérapage, regard en arrière', { vx: 5, skid: true, tourne: 2.6 }],
+          ['esquive', { vx: 5, dodge: 1 }],
+          ['charge', { vx: 7, check: true, phase: 1.6 }],
+          ['à genou', { kneel: true }],
+          ['armé à mi-charge', { puck: true, charge: 0.5 }],
+          ['armé complet', { puck: true, charge: 1 }],
+          ['tir (frappe)', { shot: 0.25 }],
+          ['tir (suivi)', { shot: 0.6 }],
+          ['passe', { pass: 0.4 }],
+          ['vol de palet', { poke: 0.5 }],
+          ['regard à gauche', { look: { yaw: 0.7, pitch: -0.2 } }],
+          ['regard à droite, en patinant', { vx: 6, phase: 1.6, look: { yaw: -0.7, pitch: -0.2 } }],
+          ['arrêt, palet', { puck: true }],
+        ],
         arbitre: [...SIGNAL_CODES.map((c) => [c, { referee: true, signal: [c, c === 'TRE' || c === 'ACC' || c === 'CBA' || c === 'CIN' || c === 'JEU' ? 0.31 : 0.3] }]), ['banc des pénalités', { referee: true, signal: ['OBS', 0.8], bench: true }], ['bras levé', { referee: true, armUp: true }]],
       };
       if (PLANCHES[q.get('planche')]) {
         POSES.length = 0;
         POSES.push(...PLANCHES[q.get('planche')]);
       }
+      // &seule=3 : une seule pose de la planche, au centre, pour la regarder de près (avec &cam=…).
+      const SEULE = q.has('seule') ? POSES[+q.get('seule')] : null;
+      if (SEULE) POSES.splice(0, POSES.length, SEULE);
+      window.nbPoses = POSES.length;
+      window.nomPose = SEULE?.[0];
       // ?seq=tir, passe ou vol : le geste décomposé en six temps, de gauche à droite.
       const SEQ = { tir: (a) => ({ shot: a }), passe: (a) => ({ pass: a }), vol: (a) => ({ poke: a }), arme: (a) => ({ puck: true, charge: a }), accrocher: (a) => ({ foul: ['ACC', a] }), cinglage: (a) => ({ foul: ['CIN', a] }), trebucher: (a) => ({ foul: ['TRE', a] }), balustrade: (a) => ({ react: ['balustrade', a] }), signal: (a) => ({ referee: true, signal: [q.get('code') ?? 'CBA', a] }), os: (a) => ({ goalie: q.get('qui') === 'gardien', stance: 1, referee: q.get('qui') === 'arbitre', anim: { name: q.get('nom'), t: a * ((q.get('qui') === 'gardien' ? goalieModel : q.get('qui') === 'arbitre' ? refModel : model)?.clips?.[q.get('nom')] ?? 1), w: 1, full: q.has('corps') } }) }[q.get('seq')];
       // &qui=gardien ou &qui=arbitre : le geste est joué par le gardien ou par l'arbitre.
@@ -134,12 +166,12 @@
         const f = makeFigure(o.referee ? { maillot: '#f2f2f2', epaules: '#111', numero: '#111', casque: '#111', pantalon: '#111' } : kit, { id: 0, num: o.referee ? null : i + 1, goalie: o.goalie, referee: o.referee, model: o.referee ? refModel : o.goalie ? goalieModel : model, stickModel: o.goalie ? goalieStickModel : stickModel, padModel });
         f.scale.setScalar(1.15);
         scene.add(f);
-        const x = (i % 5) * 3.4 - 6.8;
-        const y = (Math.floor(i / 5) - 1) * 6 - (POSES.length > 15 ? 3 : 0);
+        const x = SEULE ? 0 : (i % 5) * 3.4 - 6.8;
+        const y = SEULE ? 0 : (Math.floor(i / 5) - 1) * 6 - (POSES.length > 15 ? 3 : 0);
         const c = Math.cos(face);
         const s = Math.sin(face);
         const sp = o.vx ?? 0;
-        const pose = { x, y, face, vx: c * sp, vy: s * sp, dt: 0.1, fallen: o.fallen, charge: o.charge ?? 0, leaving: o.leaving, down: o.down, armUp: o.armUp, turn: o.turn ?? 0, skid: o.skid, check: o.check, kneel: o.kneel, sit: o.sit, stance: o.stance, save: o.save };
+        const pose = { x, y, face: face + (o.tourne ?? 0), vx: c * sp, vy: s * sp, dt: 0.1, fallen: o.fallen, charge: o.charge ?? 0, leaving: o.leaving, down: o.down, armUp: o.armUp, turn: o.turn ?? 0, skid: o.skid, check: o.check, back: o.back, dodge: o.dodge ?? 0, look: o.look ?? null, kneel: o.kneel, sit: o.sit, stance: o.stance, save: o.save };
         if (o.puck) pose.puck = { x: x + c * 0.95 - s * 0.4, y: y + s * 0.95 + c * 0.4 };
         if (o.shot != null) pose.shot = o.shot;
         if (o.pass != null) pose.pass = o.pass;
