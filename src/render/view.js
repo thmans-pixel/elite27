@@ -469,7 +469,9 @@ export class MatchView {
     if (!D || p.status !== 'rink' || p.pull) return null; // gardien qui rejoint son banc : pas de geste d'arrêt
     const a = this.goalieGeste(D, p, ge, dt, puck, phase);
     if (a) {
-      ge.gb = 0;
+      // Après un geste, la pose de base revient d'un coup à plein poids : c'est le fondu de geste à geste de
+      // `drive` (avenant M1) qui fait le passage, sans détour par la pose calculée.
+      ge.gb = 1;
       ge.step = null;
       return a;
     }

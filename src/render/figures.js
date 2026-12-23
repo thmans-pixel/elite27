@@ -391,6 +391,7 @@ export function poseFigure(fig, s) {
   const u = fig.userData;
   const D = u.dims;
   const dt = s.dt;
+  u.dt = dt;
   const k = (rate) => (u.first ? 1 : Math.min(1, dt * rate));
   const scale = fig.scale.x || 1;
   const speed = Math.hypot(s.vx, s.vy);
@@ -440,15 +441,18 @@ export function poseFigure(fig, s) {
   u.fall += ((s.fallen && !upright ? 1 : 0) - u.fall) * k(9);
   u.down += ((s.down ? 1 : 0) - u.down) * k(s.down ? 16 : 7);
   const fall = u.fall;
-  u.kneel += ((s.kneel ? 1 : 0) - u.kneel) * k(14);
+  u.kneel += ((s.kneel ? 1 : 0) - u.kneel) * k(9);
   const kneel = u.kneel;
   const down = u.down;
 
   // Bassin et buste.
   const skid = s.skid ? 1 : 0;
-  u.skid += (skid - u.skid) * k(14);
+  // Entrée et sortie en deux temps (avenant M1) : les hanches tournent d'abord (`u.skid`, un quart de seconde),
+  // les patins se mettent en travers ensuite (`skidFeet`).
+  u.skid += (skid - u.skid) * k(7);
+  const skidFeet = ease(clamp((u.skid - 0.2) / 0.8, 0, 1));
   // Patinage arrière (avenant L2) : assis, buste redressé, patins écartés.
-  u.backK = (u.backK ?? 0) + ((s.back ? 1 : 0) - (u.backK ?? 0)) * k(8);
+  u.backK = (u.backK ?? 0) + ((s.back ? 1 : 0) - (u.backK ?? 0)) * k(5);
   const backK = u.backK;
   const lowered = Math.max(u.skid * 0.17, s.check ? 0.08 : 0, backK * 0.05);
   // Gardien : de détendu (0) à position basse (2), en passant par la position de base (1).
@@ -497,9 +501,25 @@ export function poseFigure(fig, s) {
   lean = lean + (0.04 - lean) * pin;
   hipH = hipH + (0.34 - hipH) * slump;
   lean = lean + (0.3 - lean) * slump;
+  // Buste vivant (avenant M1) : il s'engage vers l'avant quand le joueur accélère et se redresse quand il freine,
+  // d'après l'accélération mesurée sur la vitesse affichée ; le ressort plus bas lui donne un léger dépassement.
+  if (dt > 0 && !u.first) {
+    const acc = clamp((speed - (u.pSpeed ?? speed)) / dt, -14, 14);
+    u.acc = (u.acc ?? 0) + (acc - (u.acc ?? 0)) * Math.min(1, dt * 6);
+  }
+  u.pSpeed = speed;
+  const vivant = u.goalie || u.referee ? 0 : (1 - down) * (1 - kneel) * (1 - fall) * (s.sit ? 0 : 1);
+  lean += clamp((u.acc ?? 0) * 0.011, -0.12, 0.13) * vivant * (s.back ? -1 : 1);
   if (C) lean = lean + (Math.atan2(_spine.x, _spine.y) - lean) * cw;
   u.hipH += (hipH * D.k + (_clip.bassin.y - hipH * D.k) * cw - u.hipH) * k(C ? 30 : 14);
-  u.lean += (lean - u.lean) * k(C ? 30 : 10);
+  if (C || u.first || dt <= 0 || dt > 0.05) {
+    u.lean += (lean - u.lean) * k(C ? 30 : 10);
+    u.leanV = 0;
+  } else {
+    // Ressort peu amorti : le buste dépasse un peu sa cible puis revient, au lieu de s'y coller.
+    u.leanV = ((u.leanV ?? 0) + (lean - u.lean) * 130 * dt) * Math.max(0, 1 - 15 * dt);
+    u.lean += u.leanV * dt;
+  }
   // Le joueur s'incline d'un bloc, des patins à la tête : le bassin se décale vers l'intérieur et les hanches le
   // suivent, les patins restent sur la trajectoire ; les jambes ont ainsi la même inclinaison que le buste, qui n'en
   // rajoute qu'un peu.
@@ -508,7 +528,10 @@ export function poseFigure(fig, s) {
   if (R && R.kind === 'vacille') rollTarget = clamp(rollTarget + (R.side || 1) * 0.42 * Math.sin(rk * Math.PI * 2.5) * (1 - rk), -0.45, 0.45); // déporté, il se rattrape
   if (!s.back) rollTarget += carve * (1 - u.skid);
   // Dérapage : le corps, en travers, se couche à l'opposé de la course pour freiner sur les carres.
-  const skidDir = Math.abs(lat) > 0.2 ? Math.sign(lat) : 0; // côté (local) vers lequel le joueur glisse
+  // Côté (local) vers lequel le joueur glisse ; gardé pendant la sortie du dérapage, quand la vitesse est tombée.
+  if (Math.abs(lat) > 0.2) u.skidDir = Math.sign(lat);
+  else if (u.skid < 0.01) u.skidDir = 0;
+  const skidDir = u.skidDir ?? 0;
   rollTarget -= skidDir * 0.34 * u.skid;
   if (pin + slump > 0) rollTarget = (R.side || 1) * (0.3 * pin + 0.12 * slump);
   if (C) rollTarget = rollTarget + (Math.atan2(_spine.z, Math.hypot(_spine.x, _spine.y)) - rollTarget) * cw;
@@ -519,7 +542,10 @@ export function poseFigure(fig, s) {
   let twist = 0.75 * ease(Math.min(1, charge));
   if (s.shot != null) twist = s.shot < 0.25 ? 0.75 * (1 - s.shot / 0.25) : -0.6 * Math.sin(Math.PI * Math.min(1, (s.shot - 0.25) / 0.75) * 0.5 + 0) * (s.shot < 0.8 ? 1 : (1 - s.shot) / 0.2);
   u.twist += (twist - u.twist) * k(s.shot != null ? 30 : 12);
-  u.upper.rotation.set(u.roll * 1.12, -u.twist, -u.lean);
+  // Foulée : les épaules contrebalancent la poussée et le bassin passe sur la jambe d'appui (avenant M1).
+  const sway = Math.sin(u.phase) * stride * vivant * (1 - u.backK * 0.5) * (1 - cw);
+  u.upper.position.z += 0.035 * sway * D.k;
+  u.upper.rotation.set(u.roll * 1.12 + 0.05 * sway, -u.twist - 0.1 * sway, -u.lean);
   u.upper.updateMatrix();
   u.headPivot.rotation.z = u.lean * 0.75 * (1 - fall);
 
@@ -527,7 +553,7 @@ export function poseFigure(fig, s) {
   // Inclinaison d'un bloc (avenant K) : les hanches suivent le bassin couché vers l'intérieur du virage, les patins
   // restent sur la trajectoire. Le gardien dans sa zone et les gestes enregistrés gardent leurs hanches d'avant.
   const rr = u.roll * (1 - cw) * (1 - gk);
-  const zShift = u.hipH * Math.sin(u.roll) * (1 - cw) * (1 - gk);
+  const zShift = u.hipH * Math.sin(u.roll) * (1 - cw) * (1 - gk) + 0.035 * sway * D.k;
   const sIn = Math.sign(u.carve) || 1;
   // Croisé : à partir d'un virage assez penché (12°), complet à 27° ; atténué pour l'arbitre (foulée réduite).
   const cross = u.goalie ? 0 : clamp((Math.abs(u.carve) - 0.22) * 4, 0, 1) * stride;
@@ -573,11 +599,11 @@ export function poseFigure(fig, s) {
     }
     // Les patins suivent un peu le corps vers l'intérieur.
     L.target.z += (0.25 * zShift) / D.k;
-    if (u.skid > 0.01) {
+    if (skidFeet > 0.01) {
       // Dérapage : le corps est en travers ; les deux patins, parallèles, freinent du côté de la course, genoux
       // fléchis, le patin de devant (côté course) plus loin que l'autre.
-      L.target.lerp(_t.set(0.03 + sgn * skidDir * 0.05, ANKLE, sgn * 0.25 + skidDir * (sgn === skidDir ? 0.13 : 0.05)), u.skid);
-      yaw *= 1 - u.skid;
+      L.target.lerp(_t.set(0.03 + sgn * skidDir * 0.05, ANKLE, sgn * 0.25 + skidDir * (sgn === skidDir ? 0.13 : 0.05)), skidFeet);
+      yaw *= 1 - skidFeet;
     }
     if (charge > 0.01 && !u.goalie) {
       // Armé du tir : appuis plus larges, le pied côté main du haut un peu en avant.
@@ -646,6 +672,10 @@ export function poseFigure(fig, s) {
         L.target.z = L.hip.z + _t.z * f;
       }
     }
+    // Inertie des patins (avenant M1) : la cible est suivie de très près (un trentième de seconde), ce qui efface
+    // les à-coups d'un changement d'état sans retarder la foulée.
+    if (L.suivi && !u.first) L.target.copy(L.suivi.lerp(L.target, k(30)));
+    else (L.suivi ??= V()).copy(L.target);
     // Patin sur sa carre : il s'incline avec la jambe.
     L.tilt = rr * 0.7; // nul pour le gardien dans sa zone (rr y vaut 0)
     solve(L.hip, L.target, D.thigh, D.shin, L.pole, L.kneeP, L.foot);
@@ -750,8 +780,10 @@ export function poseFigure(fig, s) {
       if (s.save && s.save.part === 'bouclier') _t.lerp(_t2.set(0.45, Math.max(0.75, s.save.h / scale + 0.15), Math.max(0.45, Math.min(0.8, s.save.lat / scale))), Math.sin(Math.PI * Math.min(1, s.save.k * 1.4)));
     }
     else if (oneHand) _t.copy(top.sh).lerp(st.tip, 0.45).setY(Math.max(0.55, top.sh.y - 0.55)); // bras tendu vers l'avant, crosse couchée
-    else if (kneel > 0.5) _t.set(0.5, 0.26, -0.35);
-    else _t.set(_pelvis.x + 0.13 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, -0.08 + 0.3 * u.roll); // main du haut : devant la hanche
+    else {
+      _t.set(_pelvis.x + 0.13 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, -0.08 + 0.3 * u.roll); // main du haut : devant la hanche
+      if (kneel > 0.01) _t.lerp(_t2.set(0.5, 0.26, -0.35), ease(kneel)); // à genou : elle descend avec le corps, sans saut
+    }
     _h.subVectors(_t, st.tip).normalize();
     st.top.copy(st.tip).addScaledVector(_h, st.len);
     // Elle ne peut pas s'éloigner de l'épaule de plus que la longueur du bras.

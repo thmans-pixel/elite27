@@ -136,11 +136,30 @@
           ['regard à droite, en patinant', { vx: 6, phase: 1.6, look: { yaw: -0.7, pitch: -0.2 } }],
           ['arrêt, palet', { puck: true }],
         ],
+        // Gardien seul, pour contrôler ses transitions (avenant M1).
+        gardien: [
+          ['détendu', { goalie: true, stance: 0 }],
+          ['base', { goalie: true, stance: 1 }],
+          ['bas', { goalie: true, stance: 2 }],
+          ['arrêt mitaine', { goalie: true, stance: 2, save: { part: 'mitaine', lat: -0.6, h: 1.0, k: 0.36 } }],
+          ['arrêt bouclier', { goalie: true, stance: 2, save: { part: 'bouclier', lat: 0.6, h: 0.9, k: 0.36 } }],
+          ['papillon', { goalie: true, down: true }],
+        ],
         arbitre: [...SIGNAL_CODES.map((c) => [c, { referee: true, signal: [c, c === 'TRE' || c === 'ACC' || c === 'CBA' || c === 'CIN' || c === 'JEU' ? 0.31 : 0.3] }]), ['banc des pénalités', { referee: true, signal: ['OBS', 0.8], bench: true }], ['bras levé', { referee: true, armUp: true }]],
       };
       if (PLANCHES[q.get('planche')]) {
         POSES.length = 0;
         POSES.push(...PLANCHES[q.get('planche')]);
+      }
+      // ?seq=transition&de=12&vers=0 (avenant M1) : le passage d'un mouvement de la planche `mouvements` (ou de
+      // &planche=…) à un autre, en dix temps de 40 ms ; de et vers sont les numéros des poses de la planche.
+      let VERS = null;
+      if (q.get('seq') === 'transition') {
+        const liste = PLANCHES[q.get('planche')] ?? PLANCHES.mouvements;
+        const A = liste[+q.get('de') || 0];
+        VERS = liste[+q.get('vers') || 0];
+        POSES.length = 0;
+        for (let i = 0; i < 10; i++) POSES.push([`${A[0]} → ${VERS[0]}, ${i * 40} ms`, A[1]]);
       }
       // &seule=3 : une seule pose de la planche, au centre, pour la regarder de près (avec &cam=…).
       const SEULE = q.has('seule') ? POSES[+q.get('seule')] : null;
@@ -162,12 +181,7 @@
         for (let i = 0; i < 10; i++) POSES.push([`image ${i}`, { clip: (i / 10) * clipData.duree }]);
       }
       const face = { dos: -Math.PI / 2 + 0.5, cote: 0, front: Math.PI / 2 }[q.get('vue')] ?? Math.PI / 2 - 0.5;
-      const figs = POSES.map(([label, o], i) => {
-        const f = makeFigure(o.referee ? { maillot: '#f2f2f2', epaules: '#111', numero: '#111', casque: '#111', pantalon: '#111' } : kit, { id: 0, num: o.referee ? null : i + 1, goalie: o.goalie, referee: o.referee, model: o.referee ? refModel : o.goalie ? goalieModel : model, stickModel: o.goalie ? goalieStickModel : stickModel, padModel });
-        f.scale.setScalar(1.15);
-        scene.add(f);
-        const x = SEULE ? 0 : (i % 5) * 3.4 - 6.8;
-        const y = SEULE ? 0 : (Math.floor(i / 5) - 1) * 6 - (POSES.length > 15 ? 3 : 0);
+      const fabrique = (o, x, y, i) => {
         const c = Math.cos(face);
         const s = Math.sin(face);
         const sp = o.vx ?? 0;
@@ -196,7 +210,18 @@
         }
         if (o.phase != null) pose.phase = o.phase;
         if (o.signal) pose.signal = { code: o.signal[0], k: o.signal[1], bx: o.bench || o.signal[0] === 'BUT' ? x + 6 : null, by: y - 2 };
-        return { f, pose };
+        return pose;
+      };
+      const figs = POSES.map(([label, o], i) => {
+        const f = makeFigure(o.referee ? { maillot: '#f2f2f2', epaules: '#111', numero: '#111', casque: '#111', pantalon: '#111' } : kit, { id: 0, num: o.referee ? null : i + 1, goalie: o.goalie, referee: o.referee, model: o.referee ? refModel : o.goalie ? goalieModel : model, stickModel: o.goalie ? goalieStickModel : stickModel, padModel });
+        f.scale.setScalar(1.15);
+        scene.add(f);
+        const x = SEULE ? 0 : (i % 5) * 3.4 - 6.8;
+        const y = SEULE ? 0 : (Math.floor(i / 5) - 1) * 6 - (POSES.length > 15 ? 3 : 0);
+        const pose = fabrique(o, x, y, i);
+        const pose2 = VERS ? fabrique(VERS[1], x, y, i) : null;
+        if (q.get('inertie') === '0') f.userData.inertie = false; // &inertie=0 : sans le fondu de geste à geste
+        return { f, pose, pose2, pas: i * 2.4 };
       });
       const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 100);
       cam.position.set(0, 11, 22);
@@ -207,13 +232,16 @@
         cam.position.set(c[0], c[1], c[2]);
         cam.lookAt(c[3], c[4], c[5]);
       }
+      window.__poses = { figs, poseFigure }; // pour les mesures automatiques
       let n = 0;
       function frame() {
         // Le patinage est figé à mi-foulée : dt nul après quelques images de mise en place.
         // ?planche=virages : la phase de la foulée est fixée pour décomposer le croisé.
         if (n === 30) for (const { f, pose } of figs) if (pose.phase != null) f.userData.phase = pose.phase;
-        for (const { f, pose } of figs) poseFigure(f, { ...pose, dt: n < 30 ? 0.1 : 0 });
-        if (n++ === 30) document.title = 'prêt';
+        // Transition : après la mise en place, la figurine i avance de i × 40 ms dans le second mouvement, puis se fige.
+        if (n === 31) for (const g of figs) if (g.pose2) for (let j = 0; j < Math.round(g.pas); j++) poseFigure(g.f, { ...g.pose2, phase: undefined, dt: 1 / 60 });
+        for (const { f, pose, pose2 } of figs) poseFigure(f, { ...(pose2 && n > 30 ? pose2 : pose), dt: n < 30 ? 0.1 : 0 });
+        if (n++ === 32) document.title = 'prêt';
         renderer.render(scene, cam);
         requestAnimationFrame(frame);
       }
