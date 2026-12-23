@@ -304,6 +304,25 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     D0[`${c}UpLeg`] = dir(`${c}UpLeg`, `${c}Leg`);
     D0[`${c}Leg`] = dir(`${c}Leg`, `${c}Foot`);
   }
+  // Pli du coude au repos : l'avant-bras se plie vers l'avant du joueur (+X de la figurine). PLI ramène le repère
+  // (os, axe du pli) du repos sur les axes, pour le reposer ensuite sur celui de la pose.
+  const PLI = {};
+  for (const c of BRAS) for (const n of [`${c}Arm`, `${c}ForeArm`]) {
+    const d = D0[n];
+    const ax = new THREE.Vector3().crossVectors(d, new THREE.Vector3(1, 0, 0)).normalize();
+    PLI[n] = new THREE.Matrix4().makeBasis(d, ax, new THREE.Vector3().crossVectors(d, ax)).transpose();
+  }
+  // Prise de la crosse : dans le repère de la main, le point de la paume où passe le manche et le sens du manche
+  // (du sommet vers la palette), relevés sur les attaches Prop_Main* de Blender.
+  const PRISE = {};
+  for (const [c, prop] of [['Left', 'Prop_MainGauche'], ['Right', 'Prop_MainDroite']]) {
+    if (!rest[prop] || !rest[`${c}Hand`]) continue;
+    const inv = rest[`${c}Hand`].q.clone().invert();
+    PRISE[c] = {
+      pt: rest[prop].p.clone().sub(rest[`${c}Hand`].p).applyQuaternion(inv),
+      axe: new THREE.Vector3(0, 1, 0).applyQuaternion(rest[prop].q).applyQuaternion(inv).normalize(),
+    };
+  }
   const dims = {
     thigh: len('LeftUpLeg', 'LeftLeg'),
     shin: len('LeftLeg', 'LeftFoot'),
@@ -464,6 +483,48 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     };
     const tmpQ = new THREE.Quaternion();
     const tmpP = new THREE.Vector3();
+    // Bras : le pli du coude reste dans le plan épaule-coude-main (l'os ne vrille pas sur lui-même), et la main
+    // suit l'avant-bras. Résultat dans qBras, qAvant, qMain.
+    const qBras = new THREE.Quaternion(), qAvant = new THREE.Quaternion(), qMain = new THREE.Quaternion();
+    const bA = new THREE.Vector3(), bF = new THREE.Vector3(), bN = new THREE.Vector3(), bB = new THREE.Vector3();
+    const bEl = new THREE.Vector3(), bHa = new THREE.Vector3(), bS = new THREE.Vector3(), bT = new THREE.Vector3(), bPt = new THREE.Vector3();
+    const versPli = (name, d, n, k, out) => {
+      out.setFromUnitVectors(D0[name], d).multiply(rest[name].q);
+      if (k <= 0) return out;
+      const r = PLI[name];
+      bB.crossVectors(d, n);
+      M1.makeBasis(d, n, bB).multiply(r);
+      _q.setFromRotationMatrix(M1).multiply(rest[name].q);
+      return out.slerp(_q, k);
+    };
+    const bras = (c, sh, el, ha) => {
+      bA.subVectors(el, sh).normalize();
+      bF.subVectors(ha, el).normalize();
+      bN.crossVectors(bA, bF);
+      const pli = bN.length();
+      const k = Math.min(1, pli / 0.25); // bras presque tendu : le plan du coude n'est plus défini, on revient au plus court
+      if (pli > 1e-5) bN.divideScalar(pli);
+      versPli(`${c}Arm`, bA, bN, k, qBras);
+      versPli(`${c}ForeArm`, bF, bN, k, qAvant);
+      qMain.copy(qAvant).multiply(_qi.copy(rest[`${c}ForeArm`].q).invert()).multiply(rest[`${c}Hand`].q);
+    };
+    // Coude replacé pour une main déplacée, du même côté qu'avant.
+    const coude = (sh, el, ha, la, lf) => {
+      bA.subVectors(ha, sh);
+      let L = bA.length() || 1e-4;
+      bA.divideScalar(L);
+      if (L > (la + lf) * 0.995) {
+        L = (la + lf) * 0.995;
+        ha.copy(sh).addScaledVector(bA, L);
+      }
+      const a = (la * la - lf * lf + L * L) / (2 * L);
+      const h = Math.sqrt(Math.max(0, la * la - a * a));
+      bF.subVectors(el, sh);
+      bF.addScaledVector(bA, -bF.dot(bA));
+      if (bF.lengthSq() < 1e-8) bF.set(0, -1, 0).addScaledVector(bA, bA.y);
+      bF.normalize();
+      el.copy(sh).addScaledVector(bA, a).addScaledVector(bF, h);
+    };
 
     /** Pose les os d'après les articulations calculées par poseFigure (u = userData de la figurine). */
     function drive(u) {
@@ -517,10 +578,38 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       u.arms.forEach((A, i) => {
         const c = BRAS[i];
         const clav = rigid(`${c}Shoulder`, hips, 'Hips');
-        const arm = aim(`${c}Arm`, clav, A.sh, A.el);
-        const fore = aim(`${c}ForeArm`, arm, A.el, A.ha);
-        tmpQ.copy(fore.q).multiply(_qi.copy(rest[`${c}ForeArm`].q).invert()).multiply(rest[`${c}Hand`].q);
-        put(`${c}Hand`, fore, tmpQ, A.ha);
+        bEl.copy(A.el);
+        bHa.copy(A.ha);
+        bras(c, A.sh, bEl, bHa);
+        // Main sur le manche : elle le serre (paume sur le manche, comme dans Blender), le poignet se décale
+        // d'autant et le coude suit.
+        const st = u.stick;
+        const pr = PRISE[c];
+        let serre = false;
+        if (pr && !gardien && st?.mesh && st.mesh.visible !== false) {
+          bS.subVectors(st.heel, st.top);
+          const l = bS.length() || 1;
+          bS.divideScalar(l);
+          const t = Math.min(l, Math.max(0, bT.subVectors(A.ha, st.top).dot(bS)));
+          bPt.copy(st.top).addScaledVector(bS, t);
+          serre = bPt.distanceTo(A.ha) < 0.08;
+          for (let k = 0; serre && k < 3; k++) {
+            // La main tourne pour que le manche passe dans la paume ; le poignet ne se casse pas (60 degrés au plus).
+            bT.copy(pr.axe).applyQuaternion(qMain);
+            _q.setFromUnitVectors(bT, bS);
+            const a = 2 * Math.acos(Math.min(1, Math.abs(_q.w)));
+            if (a > 1.05) _q.slerp(ID, 1 - 1.05 / a);
+            qMain.premultiply(_q);
+            if (k === 2) break;
+            bHa.copy(bPt).sub(bT.copy(pr.pt).applyQuaternion(qMain));
+            coude(A.sh, bEl, bHa, dims.arm, dims.fore);
+            tmpQ.copy(qMain);
+            bras(c, A.sh, bEl, bHa);
+          }
+        }
+        const arm = put(`${c}Arm`, clav, qBras, A.sh);
+        const fore = put(`${c}ForeArm`, arm, qAvant, bEl);
+        put(`${c}Hand`, fore, qMain, bHa);
       });
       if (clip) {
         // Les autres os glissent de la pose calculée vers le geste enregistré ; un geste du haut du corps
