@@ -27,3 +27,10 @@
 - Fichiers : src/sim/physics.js, src/input/input.js, src/main.js, index.html, tests/moves.test.js, README.md, CLAUDE.md, docs/specs/001-elite27.md.
 - Piège : sans le dérapage de l'ordinateur, l'élan faisait monter les obstructions de 1,9 à 3,3 par match.
 - Prochaine étape : Thibault joue un match et règle `latFast` (plus bas = virages plus larges).
+
+## 2026-12-23 — nuage — Avenant M1 : moteur de transitions
+- Fait : fondu de geste à geste par inertie des os (perso.js), os remis au repos à chaque image, buste vivant, dérapage et patinage arrière en deux temps, tir et passe qui gardent l'inclinaison du virage, planche `?seq=transition`.
+- État : partiel — 161 tests, simulation identique à main ; à-coups mesurés sur la planche (gant du gardien 70 → 8 cm par image) ; pas vu en mouvement (8 images/s sans carte graphique ici).
+- Fichiers : src/render/perso.js, figures.js, view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : la phase de foulée d'une figurine part au hasard ; pour mesurer, la fixer (`userData.phase`) et avancer par pas de 1/60 s.
+- Prochaine étape : jugement de Thibault ; M2 demande les .blend (absents du dépôt).

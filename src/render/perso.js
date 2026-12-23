@@ -357,12 +357,12 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     mesh.add(inst);
     const os = {};
     const local0 = {}; // position de repos de chaque os dans son parent
-    let cou0 = null; // rotation de repos du cou : sans geste enregistré, rien d'autre ne le repose avant le regard
+    const repos0 = {}; // rotation de repos de chaque os dans son parent
     inst.traverse((o) => {
       if (o.isBone) {
         os[o.name] = o;
         local0[o.name] = o.position.clone();
-        if (o.name === 'Neck') cou0 = o.quaternion.clone();
+        repos0[o.name] = o.quaternion.clone();
       }
       if (o.isSkinnedMesh) {
         // L'arbitre a sa tenue peinte dans sa texture : rien à teinter.
@@ -470,6 +470,12 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       UPQ.copy(u.upper.quaternion);
       const an = u.anim && clips[u.anim.name] ? u.anim : null;
       const clip = an && clips[an.name];
+      // Tous les os repartent de leur repos : ceux que ni la pose calculée ni le geste ne posent (dos, épaules, cou)
+      // gardaient sinon la fin du dernier geste joué, et un geste en fondu s'y ajoutait image après image.
+      for (const nom in os) {
+        os[nom].quaternion.copy(repos0[nom]);
+        os[nom].position.copy(local0[nom]);
+      }
       for (const [b, q] of doigts) b.quaternion.copy(q);
       // Bassin : le milieu des hanches du modèle vient sur le bassin de la figurine.
       tmpQ.copy(UPQ).multiply(rest.Hips.q);
@@ -478,7 +484,10 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         // Geste enregistré : le bassin prend son inclinaison ; pour un geste du corps entier (chute), sa hauteur aussi.
         // Le déplacement horizontal de l'animation est laissé de côté : c'est le match qui place le joueur.
         const h = clip.os.get('Hips');
-        tmpQ.slerp(lire(h.q, an.t, cq, 4).premultiply(armQ), an.w);
+        lire(h.q, an.t, cq, 4).premultiply(armQ);
+        // Geste du haut du corps (tir, passe, vol) : le bassin garde l'inclinaison du virage en cours (avenant M1).
+        if (!an.full && u.roll) cq.premultiply(inQ.setFromAxisAngle(AXE_X, u.roll * 1.12));
+        tmpQ.slerp(cq, an.w);
         if (an.full && h.p) {
           lire(h.p, an.t, cp, 3);
           // Le déplacement horizontal n'est repris que si le geste le demande (`depl` : garde d'un poteau, passage,
@@ -493,7 +502,6 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       const hips = put('Hips', ARM, tmpQ, tmpP);
       // Tête : elle suit le buste, plus le hochement de la figurine.
       const neck = rigid('Neck', hips, 'Hips');
-      if (cou0 && os.Neck) os.Neck.quaternion.copy(cou0); // sinon le regard s'y ajouterait image après image
       tmpQ.copy(UPQ).multiply(_q.setFromEuler(_e.set(0, 0, u.headPivot.rotation.z))).multiply(rest.Head.q);
       const hw = rigid('Head', hips, 'Hips');
       put('Head', neck, tmpQ, tmpP.copy(hw.p));
@@ -540,6 +548,57 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         }
       }
       if (u.look && (u.look.yaw || u.look.pitch || u.look.roll)) regarder(u.look);
+      inertie(u, an);
+    }
+    /**
+     * Transitions (avenant M1) : quand le geste change (d'un geste à un autre, ou entre un geste et la pose calculée),
+     * l'écart entre la pose affichée à l'image précédente et la nouvelle pose est gardé, puis résorbé en douceur :
+     * plus de coupe, et plus de détour par la pose calculée entre deux gestes. `u.saut` le demande aussi.
+     */
+    const I = { nom: null, t: 9, T: 0.2, pret: false, hanche: new THREE.Vector3(), hanche0: new THREE.Vector3(), cp: new THREE.Vector3(), cq: new THREE.Quaternion(), cp0: new THREE.Vector3(), cq0: new THREE.Quaternion(), crosse: false };
+    const inOs = Object.keys(os).map((nom) => ({ b: os[nom], ecart: new THREE.Quaternion(), avant: new THREE.Quaternion() }));
+    const inQ = new THREE.Quaternion(), inP = new THREE.Vector3(), inS = new THREE.Vector3(), ID = new THREE.Quaternion();
+    const VIFS = /^(G_Mitaine|G_Bouclier|G_Extension|G_Papillon_Descente|Tir_|Passe|Vol_|Charge)/;
+    function inertie(u, an) {
+      if (u.inertie === false) return; // planche de contrôle (&inertie=0) : pour comparer avec et sans
+      const nom = an ? an.name : null;
+      const st = u.stick?.mesh ?? null;
+      if (st) st.matrix.decompose(inP, inQ, inS);
+      if (u.first || !I.pret) {
+        I.t = 9;
+      } else if (nom !== I.nom || u.saut) {
+        for (const o of inOs) o.ecart.copy(o.avant).multiply(ID.copy(o.b.quaternion).invert());
+        ID.identity();
+        I.hanche.copy(I.hanche0).sub(os.Hips.position);
+        I.crosse = !!st;
+        if (st) {
+          I.cp.copy(I.cp0).sub(inP);
+          I.cq.copy(I.cq0).multiply(ID.copy(inQ).invert());
+          ID.identity();
+        }
+        I.t = 0;
+        // Un geste vif (arrêt, tir, passe) part plus vite qu'un retour au calme.
+        I.T = nom && VIFS.test(nom) ? 0.1 : 0.22;
+      }
+      I.nom = nom;
+      I.pret = true;
+      u.saut = false;
+      if (I.t < I.T) {
+        I.t += u.dt ?? 0;
+        const x = Math.min(1, I.t / I.T);
+        const k = 1 - x * x * (3 - 2 * x);
+        for (const o of inOs) o.b.quaternion.premultiply(inQ.copy(ID).slerp(o.ecart, k));
+        os.Hips.position.addScaledVector(I.hanche, k);
+        if (st && I.crosse) {
+          st.matrix.decompose(inP, inQ, inS);
+          inP.addScaledVector(I.cp, k);
+          inQ.premultiply(I.cq0.copy(ID).slerp(I.cq, k));
+          st.matrix.compose(inP, inQ, inS);
+        }
+      }
+      for (const o of inOs) o.avant.copy(o.b.quaternion);
+      I.hanche0.copy(os.Hips.position);
+      if (st) st.matrix.decompose(I.cp0, I.cq0, inS);
     }
     /**
      * Regard : tourne le cou (40 %) puis la tête (60 %) de `yaw` (de côté, vers la gauche du joueur si positif dans
