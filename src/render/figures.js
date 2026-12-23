@@ -781,8 +781,25 @@ export function poseFigure(fig, s) {
     }
     else if (oneHand) _t.copy(top.sh).lerp(st.tip, 0.45).setY(Math.max(0.55, top.sh.y - 0.55)); // bras tendu vers l'avant, crosse couchée
     else {
-      _t.set(_pelvis.x + 0.13 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, -0.08 + 0.3 * u.roll); // main du haut : devant la hanche
+      // Main du haut : devant la hanche. De côté, elle suit le buste (bassin et épaules), qui se couche dans un virage
+      // ou un dérapage : sinon elle reste en arrière et le bras se replie contre l'épaule.
+      const zc = (_pelvis.z + (armL.sh.z + armR.sh.z) / 2) / 2;
+      _t.set(_pelvis.x + 0.13 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, zc - 0.08);
       if (kneel > 0.01) _t.lerp(_t2.set(0.5, 0.26, -0.35), ease(kneel)); // à genou : elle descend avec le corps, sans saut
+      // Le manche a une longueur fixe : quand le joueur se baisse, la main ne recule pas à travers le corps. Sans
+      // palet, c'est la palette qui s'éloigne ; avec le palet, la main monte devant le buste.
+      const libre = !s.puck && s.shot == null && s.pass == null && !F && !(charge > 0) && kneel < 0.01 && fall < 0.3 && cw < 0.3;
+      const hx = st.tip.x - _t.x;
+      const hz = st.tip.z - _t.z;
+      const hd = Math.hypot(hx, hz) || 1e-4;
+      const dy = _t.y - st.tip.y;
+      if (hd * hd + dy * dy < st.len * st.len) {
+        if (libre && dy < st.len) {
+          const h = Math.sqrt(st.len * st.len - dy * dy);
+          st.tip.x = _t.x + (hx / hd) * h;
+          st.tip.z = _t.z + (hz / hd) * h;
+        } else if (hd < st.len) _t.y = Math.min(top.sh.y - 0.12, st.tip.y + Math.sqrt(st.len * st.len - hd * hd));
+      }
     }
     _h.subVectors(_t, st.tip).normalize();
     st.top.copy(st.tip).addScaledVector(_h, st.len);
