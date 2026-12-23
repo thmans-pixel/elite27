@@ -784,7 +784,7 @@ export function poseFigure(fig, s) {
       // Main du haut : devant la hanche. De côté, elle suit le buste (bassin et épaules), qui se couche dans un virage
       // ou un dérapage : sinon elle reste en arrière et le bras se replie contre l'épaule.
       const zc = (_pelvis.z + (armL.sh.z + armR.sh.z) / 2) / 2;
-      _t.set(_pelvis.x + 0.13 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, zc - 0.08);
+      _t.set(_pelvis.x + 0.2 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, zc - 0.08);
       if (kneel > 0.01) _t.lerp(_t2.set(0.5, 0.26, -0.35), ease(kneel)); // à genou : elle descend avec le corps, sans saut
       // Le manche a une longueur fixe : quand le joueur se baisse, la main ne recule pas à travers le corps. Sans
       // palet, c'est la palette qui s'éloigne ; avec le palet, la main monte devant le buste.
@@ -876,6 +876,8 @@ export function poseFigure(fig, s) {
   }
   for (const A of u.arms) {
     A.pole.set(-0.6, -0.8, A.side * 0.5); // coudes vers l'arrière et l'extérieur
+    // Crosse en main, le patineur écarte les coudes : le haut du bras ne colle pas au buste, surtout celui du haut.
+    if (st && !u.goalie) A.pole.set(-0.4, -0.5, A.side * (A.side < 0 ? 1.15 : 0.8));
     if (C) {
       const hand = A.side < 0 ? _clip.mainG : _clip.mainD;
       const elbow = A.side < 0 ? _clip.coudeG : _clip.coudeD;
