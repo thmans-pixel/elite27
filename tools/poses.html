@@ -144,6 +144,16 @@
           ['arrêt mitaine', { goalie: true, stance: 2, save: { part: 'mitaine', lat: -0.6, h: 1.0, k: 0.36 } }],
           ['arrêt bouclier', { goalie: true, stance: 2, save: { part: 'bouclier', lat: 0.6, h: 0.9, k: 0.36 } }],
           ['papillon', { goalie: true, down: true }],
+          // Avenant M2 : là où un geste passe la main au suivant (6 et suivants).
+          ['arrêt mitaine tenu (fin)', { goalie: true, anim: { name: 'G_Mitaine_Haut', t: 0.3, w: 1, full: true } }],
+          ['retour mitaine (milieu)', { goalie: true, anim: { name: 'G_Retour_Mitaine', t: 0.15, w: 1, full: true } }],
+          ['arrêt bouclier tenu (fin)', { goalie: true, anim: { name: 'G_Bouclier_Haut', t: 0.3, w: 1, full: true } }],
+          ['extension gauche (fin)', { goalie: true, anim: { name: 'G_Extension_Gauche', t: 0.466, w: 1, full: true, depl: true } }],
+          ['relevé (milieu)', { goalie: true, anim: { name: 'G_Releve_Extension', t: 0.3, w: 1, full: true, depl: true } }],
+          ['relevé à droite (milieu)', { goalie: true, anim: { name: 'G_Releve_Extension_D', t: 0.3, w: 1, full: true, depl: true } }],
+          ['glissade à gauche (poussée)', { goalie: true, anim: { name: 'G_Glissade_Gauche', t: 0.17, w: 1, full: true } }],
+          ['glissade à droite (poussée)', { goalie: true, anim: { name: 'G_Glissade_Droite', t: 0.17, w: 1, full: true } }],
+          ['suivi (poids à gauche)', { goalie: true, anim: { name: 'G_Suivi', t: 0.5, w: 1, full: true, depl: true } }],
         ],
         arbitre: [...SIGNAL_CODES.map((c) => [c, { referee: true, signal: [c, c === 'TRE' || c === 'ACC' || c === 'CBA' || c === 'CIN' || c === 'JEU' ? 0.31 : 0.3] }]), ['banc des pénalités', { referee: true, signal: ['OBS', 0.8], bench: true }], ['bras levé', { referee: true, armUp: true }]],
       };

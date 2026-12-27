@@ -34,3 +34,10 @@
 - Fichiers : src/render/perso.js, figures.js, view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
 - Piège : la phase de foulée d'une figurine part au hasard ; pour mesurer, la fixer (`userData.phase`) et avancer par pas de 1/60 s.
 - Prochaine étape : jugement de Thibault ; M2 demande les .blend (absents du dépôt).
+
+## 2026-12-27 — PC Bazzite — Avenant M2 : branchement, étape 1 (gardien)
+- Fait : cahier du branchement en trois étapes (spec, avenant M) ; étape 1 : `G_Suivi` en jeu, retours d'arrêt haut, relevés d'extension, glissades en papillon ; bras qui restait en l'air au coup de sifflet corrigé.
+- État : étape 1 acceptée — 161 tests, simulation identique à main, 60 images/s comme main ; partie en ligne à deux pas essayée.
+- Fichiers : src/render/view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : la logique fige `p.save` aux arrêts de jeu ; tout geste calé dessus se fige aussi (d'où l'horloge `ge.arr`).
+- Prochaine étape : étape 2, cycles de patinage (deux couches dans `drive`).
