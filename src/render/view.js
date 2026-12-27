@@ -32,6 +32,8 @@ const REACTIONS = { vacille: 'Vacille', retenu: 'Retenu', cingle: 'Cingle' };
 const GESTES_FAUTIFS = { ACC: 'Accrocher', CIN: 'Cinglage', TRE: 'Faire_Trebucher' };
 // Gestes officiels des arbitres (anim-arbitre.glb), par code de signal.
 const GESTES_ARBITRE = { OBS: 'A_Obstruction', CBA: 'A_Balustrade', INC: 'A_Charge', DOS: 'A_Dos', ACC: 'A_Accrocher', TRE: 'A_Trebucher', CIN: 'A_Cinglage', TP: 'A_Tir_Penalite', BUT: 'A_But', ANNULATION: 'A_Annulation', TEMPS_MORT: 'A_Temps_Mort' };
+// Gardien : fin de l'arrêt tenu dans G_Mitaine_Haut et G_Bouclier_Haut (image 9) ; les G_Retour_* partent de là (s).
+const ARRET_TENU = 0.3;
 const RISE_T = 0.55; // le joueur se relève plus vite que dans l'animation : le match ne l'immobilise pas plus longtemps
 const fondu = (t, d, entree = 0.06, sortie = 0.12) => Math.max(0, Math.min(1, t / entree, (d - t) / sortie));
 
@@ -492,39 +494,78 @@ export class MatchView {
       if (ge.step.t < D[name]) return { name, t: ge.step.t, w: ge.gb, full: true };
       ge.step = null;
     }
-    ge.gbt = ((ge.gbt ?? 0) + dt) % D.G_Base;
-    return { name: 'G_Base', t: ge.gbt, w: ge.gb, full: true };
+    // Palet en jeu : il vit sur ses patins (avenant M2) ; à l'arrêt de jeu, la pose de base. `depl` : le transfert de
+    // poids déplace le bassin de quelques centimètres, sans quoi ce sont les patins qui glisseraient.
+    const garde = phase === 'play' && D.G_Suivi ? 'G_Suivi' : 'G_Base';
+    ge.gbt = ((ge.gbt ?? 0) + dt) % D[garde];
+    return { name: garde, t: ge.gbt, w: ge.gb, full: true, depl: garde === 'G_Suivi' };
   }
 
-  /** Arrêts (mitaine, bouclier, extension), papillon, gel du palet, garde des poteaux et passage de l'un à l'autre. */
+  /**
+   * Arrêts (mitaine, bouclier, extension), papillon, gel du palet, garde des poteaux et passage de l'un à l'autre.
+   * Retours d'arrêt haut, relevé d'extension et glissades au sol : avenant M2. Un nouvel arrêt les coupe toujours.
+   */
   goalieGeste(D, p, ge, dt, puck, phase) {
     const s = Math.sign(p.x) || 1;
-    const sv = p.save;
+    let sv = p.save;
+    // Arrêt haut : il a sa propre horloge, car la logique fige `save` au coup de sifflet ; le bras resterait en l'air.
+    // Seule une remontée de plus de 0,1 s est un nouvel arrêt : en ligne, une correction du serveur recule un peu `t`.
+    if (!sv) ge.arr = null;
+    else if (sv.h > 0.55 && (sv.part === 'mitaine' || sv.part === 'bouclier') && D.G_Retour_Mitaine) {
+      if (!ge.arr || sv.t > ge.arr.sv + 0.1 || ge.arr.part !== sv.part) ge.arr = { part: sv.part, t: 0.5 - sv.t };
+      else ge.arr.t += dt;
+      ge.arr.sv = sv.t;
+      if (ge.arr.t >= ARRET_TENU + D.G_Retour_Mitaine) sv = null; // bras revenu : l'arrêt est fini pour l'affichage
+    } else ge.arr = null;
     if (sv && (sv.part === 'mitaine' || sv.part === 'bouclier')) {
-      const name = `G_${sv.part === 'mitaine' ? 'Mitaine' : 'Bouclier'}_${sv.h > 0.55 ? 'Haut' : 'Bas'}`;
+      const main = sv.part === 'mitaine' ? 'Mitaine' : 'Bouclier';
+      const name = `G_${main}_${sv.h > 0.55 ? 'Haut' : 'Bas'}`;
       const k = 1 - sv.t / 0.5;
       ge.gd = 0;
       ge.gp = 0;
-      ge.pas = ge.ext = null;
+      ge.pas = ge.ext = ge.ret = ge.gliss = null;
       // Un arrêt bas finit en papillon : la remontée s'enchaîne.
       ge.gup = sv.h > 0.55 ? 0 : D.G_Papillon_Remontee;
+      const retour = `G_Retour_${main}`;
+      if (ge.arr && D[retour]) {
+        // Arrêt haut à sa vitesse, coupé à la fin de l'arrêt tenu ; puis le bras revient, au-delà de l'arrêt lui-même.
+        const t = ge.arr.t;
+        if (t < ARRET_TENU) return { name, t, w: Math.min(1, t * 24), full: true };
+        ge.ret = { name: retour, t: t - ARRET_TENU };
+        return { ...ge.ret, w: 1, full: true };
+      }
       return { name, t: k * D[name], w: Math.min(1, k * 12, sv.h > 0.55 ? (1 - k) * 6 : 1), full: true };
     }
     // Arrêt des jambières loin sur le côté : extension, tenue couché une seconde, puis il se relève (fondu).
     if (sv && sv.part === 'jambieres' && Math.abs(sv.lat) > 0.45 && sv.t > 0.4 && D.G_Extension_Gauche && !(ge.ext?.t < 0.3)) {
       ge.ext = { c: sv.lat < 0 ? 'Gauche' : 'Droite', t: 0 };
       ge.gp = 0;
-      ge.pas = null;
+      ge.pas = ge.ret = ge.gliss = null;
+    }
+    if (ge.ret) {
+      ge.ret.t += dt;
+      if (ge.ret.t < D[ge.ret.name] && !(p.down > 0)) return { ...ge.ret, w: 1, full: true };
+      ge.ret = null;
     }
     if (ge.ext) {
       ge.ext.t += dt;
       const name = `G_Extension_${ge.ext.c}`;
-      if (ge.ext.t < 1.25) {
+      const releve = ge.ext.c === 'Gauche' ? 'G_Releve_Extension' : 'G_Releve_Extension_D';
+      if (D[releve] && ge.ext.t >= 1) {
+        // Couché une seconde, puis il ramène la jambe et se relève ; s'il doit replonger ou filer, le relevé est coupé.
+        const t = ge.ext.t - 1;
+        if (t < D[releve] && !(p.down > 0) && Math.hypot(p.vx, p.vy) < 3) {
+          ge.gd = 0;
+          ge.gup = 0;
+          return { name: releve, t, w: 1, full: true, depl: true };
+        }
+        if (p.down > 0 && t < 0.3) ge.gd = D.G_Papillon_Descente; // il est encore sur les genoux : papillon tout de suite
+        ge.ext = null;
+      } else if (ge.ext.t < 1.25) {
         ge.gd = 0;
         ge.gup = 0;
-        return { name, t: Math.min(D[name], ge.ext.t), w: Math.min(1, ge.ext.t * 15, (1.25 - ge.ext.t) / 0.25), full: true, depl: true };
-      }
-      ge.ext = null;
+        return { name, t: Math.min(D[name], ge.ext.t), w: Math.min(1, ge.ext.t * 15, D[releve] ? 1 : (1.25 - ge.ext.t) / 0.25), full: true, depl: true };
+      } else ge.ext = null;
     }
     if (p.down > 0) {
       ge.gd = (ge.gd ?? 0) + dt;
@@ -532,9 +573,20 @@ export class MatchView {
       ge.pas = null;
       ge.gup = D.G_Papillon_Remontee;
       if (ge.gd < D.G_Papillon_Descente) return { name: 'G_Papillon_Descente', t: ge.gd, w: Math.min(1, ge.gd * 20), full: true };
+      // Déplacé de côté au sol : le patin opposé pousse, les jambières glissent. C'est le match qui le déplace (les 80 cm de
+      // l'animation ne sont pas repris) ; une poussée commencée va au bout.
+      const vlat = p.vy * s; // vers sa gauche
+      if (ge.gliss && ge.gliss.t >= D[ge.gliss.name]) ge.gliss = null; // poussée finie : une autre s'enchaîne s'il glisse encore
+      if (!ge.gliss && Math.abs(vlat) > 0.8 && D.G_Glissade_Gauche) ge.gliss = { name: `G_Glissade_${vlat > 0 ? 'Gauche' : 'Droite'}`, t: 0 };
+      if (ge.gliss) {
+        const { name, t } = ge.gliss;
+        ge.gliss.t += dt * Math.max(0.8, Math.min(1.6, Math.abs(vlat) / 2));
+        return { name, t, w: 1, full: true };
+      }
       return { name: 'G_Papillon_Tenue', t: (ge.gd - D.G_Papillon_Descente) % D.G_Papillon_Tenue, w: 1, full: true };
     }
     ge.gd = 0;
+    ge.gliss = null;
     if (ge.gup > 0) {
       ge.gup -= dt;
       const T = D.G_Papillon_Remontee;

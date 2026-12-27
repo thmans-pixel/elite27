@@ -92,7 +92,8 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   le geste (`full` : corps entier, sinon le haut du corps) et la crosse suit la main du haut. Contrôle :
   `tools/poses.html?modele=blender&seq=os&nom=Chute_Avant&corps=1` (`&qui=gardien|arbitre`). De même `goalieAnim`
   (base et pas de côté devant la cage, puis `goalieGeste` : arrêts, extension, papillon, gel du palet, garde des
-  poteaux et passages) et `refAnim` (gestes officiels, bras levé). Garde des poteaux : `drawPlayers` ancre le gardien
+  poteaux et passages ; avenant M2 : `G_Suivi` en jeu, `G_Retour_*` après un arrêt haut (horloge `ge.arr`), relevé d'extension,
+  `G_Glissade_*` au sol) et `refAnim` (gestes officiels, bras levé). Garde des poteaux : `drawPlayers` ancre le gardien
   dans le repère de la cage (`POTEAU_X`, `POTEAU_Z`, `ge.anc`), le geste porte `depl` pour que `drive` garde le
   déplacement du bassin ; regard du gardien par le cou et la tête (`look`, `regarder` dans perso.js). Restent
   calculés : patinage, gardien loin de sa cage, bancs, célébrations. Décor : `loadDecor` (cage, palet, public) et `loadSalle`
