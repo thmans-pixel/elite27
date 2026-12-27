@@ -151,6 +151,106 @@ pas d'animation pour s'asseoir ni se lever du banc (le cahier n'en demande pas).
 Limites : le buteur ne salue que de la main droite (banc à sa droite) ; debout au banc, les genoux restent
 fléchis ; la synchronisation des tapes entre le buteur et le banc est à faire par le jeu.
 
+## Avenant M2, famille A : cycles de patinage — livrée et validée par Thibault le 27/12/2026
+
+Commande : `docs/3d/commande-M2-transitions.md`. Cinq actions ajoutées ; les 26 anciennes sont identiques octet pour octet à celles
+du jeu (fusion sans réencodage). Le fichier compte 31 actions (3,1 Mo). Mesures faites sur l'action finie, pas sur les réglages.
+
+| Action | Durée | Vitesse supposée | Buste (bassin-cou) | Écart 1re/dernière image | Roulement : écart à l'axe de la lame, moyen / max | Mains hors du manche | Poignet max | Crosse au plus près du corps |
+|---|---|---|---|---|---|---|---|---|
+| Patinage_Cycle | 1,00 s (30) | 5,0 m/s | 25-26° | 0° | 1,2° / 2,7° | 0,0 cm | 32° | 3,7 cm |
+| Sprint_Cycle | 0,70 s (21) | 7,5 m/s | 35° | 0° | 1,6° / 4,0° | 0,0 cm | 59° | 3,2 cm |
+| Patinage_Arriere_Cycle | 1,00 s (30) | 4,0 m/s en arrière | 18-19° | 0° | 1,9° / 4,2° | main gauche 0,0 cm, droite libre | 56° | 1,2 cm |
+| Croise_Gauche | 0,90 s (27) | 5,0 m/s, rayon 5,5 m | 37-40° | 0° | 3,7° / 13,8° | 0,0 cm | 25° | 3,9 cm |
+| Croise_Droite | 0,90 s (27) | 5,0 m/s, rayon 5,5 m | 29-31° | 0° | 3,9° / 13,8° | 0,0 cm | 44° | 3,2 cm |
+
+- Point le plus bas du corps : 0,0 cm partout. Aucune amplitude d'articulation dépassée, aucun saut au-delà de 25° par image.
+- Image 0 : patin gauche au bout de sa poussée, patin droit en appui ; à la moitié du cycle, l'inverse.
+- Bassin : balancement ±5,5 cm (croisière), ±4,5 cm (sprint et arrière), ±2 cm (croisés) ; montée-descente 2,4 à 3 cm.
+- Croisés : les jambes ne se touchent jamais (3,2 cm au plus près à gauche, 4,5 cm à droite).
+- Contrôles visuels : `controle/<Action>.png` (profil, puis face) et `.mp4` (trois boucles, vitesse réelle) dans l'atelier Blender
+  `~/elite27/3d/animations-m2/`, avec les scripts.
+
+À savoir pour le jeu :
+
+- L'angle des patins est calculé pour les vitesses du tableau, soit 5 m par cycle en croisière, 5,25 m en sprint, 4 m en arrière et
+  4,5 m en croisé. Avec une autre distance par cycle, les patins riperont un peu.
+- Les croisés contiennent déjà l'inclinaison de 25° : ne pas y ajouter celle du virage. Le bassin y reste à 3 cm du centre, côté
+  extérieur, et les patins sont décalés d'environ 25 cm vers l'extérieur.
+
+Écarts et limites :
+
+1. Croisière : buste à 25-26°, au bord haut de la fourchette demandée (20 à 25°).
+2. Croisés : l'angle du patin s'écarte de sa trajectoire jusqu'à 13,8° sur une image, en toute fin de poussée du patin intérieur.
+3. Croise_Gauche : coude gauche haut (bras à 96-99° du buste).
+4. La fin de poussée du sprint est vive : c'est là que la vitesse des os change le plus (23,5° par image²).
+5. Mouvements calculés, pas capturés.
+
+## Avenant M2, famille B : départ, freinages, pivots — livrée et validée par Thibault le 27/12/2026
+
+Dix actions ajoutées, toutes sur place. Le fichier compte 41 actions ; les 26 d'origine sont identiques octet pour octet.
+
+| Action | Durée | Départ (image 0 de) | Fin (image 0 de) | Orientation du corps à la fin | Écart d'angle aux raccords, pire os | Mains hors du manche | Poignet max | Crosse au plus près du corps |
+|---|---|---|---|---|---|---|---|---|
+| Depart | 0,80 s (24) | Pose_Patinage | Patinage_Cycle | 0° | 0,000° | 0,0 cm | 55° | 2,1 cm |
+| Freinage_Entree | 0,30 s (9) | Patinage_Cycle | Freinage_Tenue | +80° | 0,000° | 0,0 cm | 37° | 2,6 cm |
+| Freinage_Tenue | 0,60 s (18) | boucle | boucle | +80° (constant) | 0,000° | 0,0 cm | 36° | 2,6 cm |
+| Freinage_Sortie | 0,37 s (11) | Freinage_Tenue | Pose_Patinage | 0° | 0,000° | 0,0 cm | 46° | 1,8 cm |
+| Freinage_Entree_D | 0,30 s (9) | Patinage_Cycle | Freinage_Tenue_D | −80° | 0,000° | 0,0 cm | 44° | 3,3 cm |
+| Freinage_Tenue_D | 0,60 s (18) | boucle | boucle | −80° (constant) | 0,000° | 0,0 cm | 42° | 3,2 cm |
+| Freinage_Sortie_D | 0,37 s (11) | Freinage_Tenue_D | Pose_Patinage | 0° | 0,000° | 0,0 cm | 45° | 2,1 cm |
+| Pivot_Avant_Arriere | 0,40 s (12) | Patinage_Cycle | Patinage_Arriere_Cycle | +180° | 0,000° | 0,0 cm | 56° | 1,2 cm |
+| Pivot_Arriere_Avant | 0,40 s (12) | Patinage_Arriere_Cycle | Patinage_Cycle | +180° | 0,000° | 0,0 cm | 56° | 1,2 cm |
+| Demi_Tour | 0,70 s (21) | Patinage_Cycle | Patinage_Cycle | +180° | 0,000° | 0,0 cm | 43° | 2,0 cm |
+
+**Orientation portée par `Hips`** : angle autour de la verticale par rapport à la pose de référence, positif vers la gauche du joueur.
+C'est la valeur à retrancher de l'orientation du joueur. À la dernière image des pivots et du demi-tour, le corps est exactement dans
+la pose de l'action suivante tournée de 180°. (Le bassin des cycles tourne lui-même de quelques degrés sur leur image 0 : entre la
+première et la dernière image, l'os tourne donc de 179,1° et 180,9° dans les deux pivots, 180,0° dans le demi-tour.)
+
+- Raccords mesurés os par os (52 os) : 0,000° d'angle et 0,00 mm de position partout ; boucles des tenues à 0,000°.
+- Point le plus bas du corps 0,0 cm, jambes jamais en contact (6,8 cm au plus près), aucun saut au-delà de 25° par image.
+- Poussées calculées pour : départ de 0 à 4,6 m/s ; pivots à 5 m/s (avant vers arrière) et 4,5 m/s (arrière vers avant) ; demi-tour :
+  arrêt en 10 images depuis 5 m/s, puis relance jusqu'à 3,2 m/s dans l'autre sens.
+- Contrôles visuels, dans `~/elite27/3d/animations-m2/controle/` : une planche par action (profil, puis face) et une vidéo par geste
+  (vitesse réelle, puis ralenti ×2,5). Les trois temps des freinages y sont enchaînés.
+
+Écarts et limites :
+
+1. `Freinage_Entree_D` et suivantes : la crosse reste à droite, comme demandé, donc la palette n'est pas du côté de la course. L'y
+   mettre faisait passer le manche dans le corps.
+2. Sorties de freinage : 0,37 s (11 images) au lieu de 0,35 s, qui ne tombe pas sur une image entière.
+3. Pivots : patin d'appui jusqu'à 14° (avant vers arrière) et 29° (arrière vers avant) de travers sur la dernière image avant son lever ;
+   les hanches ne peuvent pas s'ouvrir davantage en 0,4 s. À l'arrivée, le patin gauche est encore à 19° et 12°.
+4. Départ : le patin droit s'écarte de sa trajectoire jusqu'à 23° pendant la deuxième poussée.
+5. Demi_Tour : avant-bras gauche à 121° pour une borne de 120° sur une image.
+
+## Avenant M2, reprise de `Tir_Frappe_Arme` — livrée et validée par Thibault le 27/12/2026
+
+Même nom, même durée (0,4 s, 12 images), crosse levée à la fin. Seuls les bras changent ; jambes, buste et tête sont ceux du jeu.
+
+| Dernière image (tenue pendant la charge) | Avant | Après | Demandé |
+|---|---|---|---|
+| Bras gauche écarté du buste | 24° | 50° | décollé |
+| Main gauche (x ; la hanche gauche est à 10 cm) | 2 cm, au milieu du ventre | 19 cm, devant la hanche gauche | devant la hanche gauche |
+| Poignet gauche / droit | 42° / 50° | 23° / 25° | moins de 60° |
+| Manche et corps | entrait de 1,6 cm dans le bras droit | ne touche plus | |
+
+Sur tout le geste : poignets à 59° au plus (droit, image 7), rotation d'une image à la suivante 31° au plus (40° avant), aucune amplitude
+dépassée, crosse à 2,5 cm du corps au moins.
+
+**Écarts avec la commande**
+- **La fin a changé, donc `Tir_Frappe` aussi.** Le défaut était dans la dernière image elle-même, dont `Tir_Frappe` part. Les bras des
+  images 0 à 2 de `Tir_Frappe` ont été recalés (0,1 s) ; à partir de l'image 3 le geste est identique octet pour octet.
+  Raccord Armé → Frappe : 0,000°.
+- La palette finit à la même hauteur et du même côté, mais 40 cm plus en avant : sinon le manche traversait le bras droit.
+
+**Défauts d'origine de `Tir_Frappe`, non traités (hors commande)** : rotation de 68° de l'avant-bras gauche entre les images 3 et 4,
+poignets à 78° (gauche, image 7) et 76° (droit, image 3).
+
+Les 39 autres actions sont inchangées. `controle.mjs` conforme, `npm test` 161 réussis. Pas encore vu dans le jeu.
+Atelier : `3d/animations-m2/scripts/toutt.sh` (clés dans `cles_m2t.py`), puis `reprendre_tir.py`.
+
 ## Fichiers
 
 - `anim-joueur.glb` (2,8 Mo) : le squelette seul (55 os, aucun maillage) et les actions, 30 images par seconde,
