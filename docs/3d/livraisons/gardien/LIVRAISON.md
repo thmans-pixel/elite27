@@ -364,3 +364,36 @@ Remplace la tenue droite de la section « tenues aux poteaux refaites ».
   (`LISSE`), sinon le coude sautait de 63° à la dernière image.
 - `scripts/ou_patin.py` : boîtes des patins, jambières, bouclier à la dernière image d'une action.
 - Contrôles : 0 dépassement, rien dans la cage (gardes et passages), aucun à-coup mesuré dans les quatre animations de poteau.
+
+## Avenant M2, famille C : gestes de transition du gardien — livrée et validée par Thibault le 27/12/2026
+
+Sept actions ajoutées à `assets/3d/animations/anim-gardien.glb` (24 au total). Les 17 anciennes sont identiques octet pour octet.
+Atelier : `3d/gardien-m2/` (`scripts/toutc.sh`, clés dans `cles_m2c.py`, planches de profil et de face et vidéos dans `controle/`).
+
+| Action | Durée | Départ | Fin | Bassin | Poignets au pire (G / D) | Point le plus bas |
+|---|---|---|---|---|---|---|
+| `G_Suivi` | 2,0 s, boucle | pose de base | pose de base | ±4,5 cm, revient | 19° / 15° | −0,1 cm |
+| `G_Retour_Mitaine` | 0,3 s | `G_Mitaine_Haut`, **image 9** | pose de base | sur place | 37° / 15° | 0,0 cm |
+| `G_Retour_Bouclier` | 0,3 s | `G_Bouclier_Haut`, **image 9** | pose de base | sur place | 17° / 44° | 0,0 cm |
+| `G_Glissade_Gauche` | 0,4 s | `G_Papillon_Tenue` | `G_Papillon_Tenue` | 80,0 cm à gauche | 23° / 32° | −0,1 cm |
+| `G_Glissade_Droite` | 0,4 s | `G_Papillon_Tenue` | `G_Papillon_Tenue` | 80,0 cm à droite | 26° / 35° | −0,1 cm |
+| `G_Releve_Extension` | 0,6 s | fin de `G_Extension_Gauche` | pose de base | recentré de 11,7 cm | 19° / 30° | 0,0 cm |
+| `G_Releve_Extension_D` | 0,6 s | fin de `G_Extension_Droite` | pose de base | recentré de 11,7 cm | 38° / 30° | 0,0 cm |
+
+Raccords mesurés dans le fichier livré, os par os : 0,000° et 0,0 mm aux deux bouts des sept actions. Amplitudes : aucun
+dépassement. Rotation d'une image à la suivante : 22° au plus. `controle.mjs` conforme, `npm test` 161 réussis.
+
+**Écarts avec la commande**
+- **Départ des deux retours.** La dernière image de `G_Mitaine_Haut` et de `G_Bouclier_Haut` est déjà la pose de base : partir de
+  là aurait donné un geste immobile. Les retours partent de l'image 9 (0,30 s), fin de l'arrêt tenu, bras encore en l'air.
+  Côté jeu : couper `G_Mitaine_Haut` / `G_Bouclier_Haut` à 0,30 s, puis jouer `G_Retour_*`.
+- **Relevés d'extension.** `G_Extension_*` finit avec le bassin décalé sur le côté : le relevé le ramène au centre, il n'est donc
+  pas strictement sur place.
+- **`G_Suivi` et la mitaine.** La mitaine est un objet rigide : elle « s'ouvre » par le poignet et l'avant-bras, pas par la poche.
+  De même, dans `G_Retour_Mitaine`, ce sont les doigts et le poignet qui se ferment.
+
+**Limites**
+- Les contacts entre crosse, bouclier et jambière droite existent déjà dans la pose de base et dans le papillon ; ils restent
+  dans les gestes qui en partent ou y reviennent. Dans les glissades et les relevés, le manche frôle ou touche le bras droit
+  (0 à 0,2 cm, déjà 0,2 cm dans `G_Papillon_Tenue`).
+- Gestes contrôlés dans Blender et dans le fichier, pas encore vus dans le jeu.
