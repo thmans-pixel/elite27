@@ -1,6 +1,7 @@
 // Patinage, palet, gardiens, contacts. Les contacts fautifs sont signalés à l'arbitrage (rules.js).
 import { DT, HL, HW, GOAL_X, GOAL_HW, GOAL_DEPTH, GOAL_H, POST_R, PLAYER_R, GOALIE_R, PUCK_R, boardHit, boardInfo, inCrease, pushOutOfGoal, nearestSpot, defenceSpots } from './geometry.js';
 import { rnd, emit, skatersOnRink, goalieOf, isHuman, diffOf, form } from './state.js';
+import { avancer, basculer, poser, vriller } from './palet.js';
 import { touch, callFoul, stopPlay, goalCrossed, attackersInCrease } from './rules.js';
 
 const hyp = Math.hypot;
@@ -40,6 +41,7 @@ export const TUNE = {
   checkCd: 1.3,
   gravity: 9.8,
   liftFrom: 0.45, // charge du tir à partir de laquelle le palet se lève
+  basculeBande: 0.6, // part des chocs contre la balustrade qui déséquilibrent le palet (avenant Q)
   michiganT: 1.0,
   kneelBar: 1.0, // position de défense : demi-largeur barrée par la crosse à plat
   kneelAhead: 0.7,
@@ -232,6 +234,7 @@ export function doPass(state, p, targetId = -1) {
   k.carrier = -1;
   k.vx = dx * speed;
   k.vy = dy * speed;
+  k.wz = -9; // la palette le fait tourner sur lui-même : il reste à plat
   k.passTarget = mate ? mate.id : -1;
   p.pickupCd = 0.35;
   p.charge = 0;
@@ -286,11 +289,16 @@ export function doShoot(state, p, charge) {
   // Tir court : à ras du sol. Tir chargé : le palet se lève, d'autant plus haut que la charge est forte.
   k.z = 0;
   k.vz = 0;
+  k.wz = -18;
   if (charge >= TUNE.liftFrom) {
     const high = 0.35 + 0.6 * ((charge - TUNE.liftFrom) / (1 - TUNE.liftFrom)) + (rnd(state) - rnd(state)) * 0.06 * errDeg;
     const t = Math.max(0.12, Math.min(hyp(gx - k.x, k.y), 14) / speed);
     k.vz = Math.max(0, (high + 0.5 * TUNE.gravity * t * t) / t);
     k.z = 0.02;
+    // Il part en tournant, et flotte d'autant plus que la frappe est forte.
+    k.libre = true;
+    k.wx = (rnd(state) - 0.5) * 6 * charge;
+    k.wy = (rnd(state) - 0.5) * 6 * charge;
   }
   k.passTarget = -1;
   p.pickupCd = 0.4;
@@ -388,6 +396,7 @@ function trip(state, p, tgt) {
     k.carrier = -1;
     k.vx = tgt.vx * 0.5 + (rnd(state) - 0.5) * 3;
     k.vy = tgt.vy * 0.5 + (rnd(state) - 0.5) * 3;
+    basculer(state, k, 0.3);
   }
   callFoul(state, { code: 'TRE', offender: p.id, severity: 'minor', victim: tgt.id, hadPuck });
 }
@@ -433,6 +442,8 @@ export function doMichigan(state, p) {
   k.vx = Math.cos(ang) * 9;
   k.vy = Math.sin(ang) * 9;
   k.vz = 0.4;
+  k.libre = true;
+  k.wz = 12;
   p.pickupCd = 0.6;
   emit(state, { type: 'michigan', team: p.team, by: p.id });
 }
@@ -786,6 +797,7 @@ export function collide(state) {
             k.carrier = -1;
             k.vx = c.vx * 0.4 + (rnd(state) - 0.5) * 4;
             k.vy = c.vy * 0.4 + (rnd(state) - 0.5) * 4;
+            basculer(state, k, impact / 14);
             c.pickupCd = 0.4;
           }
           if (impact > 3) emit(state, { type: 'hit', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, force: impact, a: a.id, b: b.id });
@@ -821,8 +833,8 @@ function take(state, p) {
   p.ai.recvPass = k.passTarget === p.id;
   k.carrier = p.id;
   k.passTarget = -1;
-  k.z = 0;
-  k.vz = 0;
+  poser(k);
+  k.wz = 0;
   p.hold = 0;
   touch(state, p);
   emit(state, { type: 'pickup', team: p.team, by: p.id });
@@ -864,6 +876,7 @@ function goalFrame(state, px, py) {
       k.y = yc;
       k.vx = -k.vx * 0.5;
       k.vy = k.vy * 0.5 + Math.sign(yc) * Math.abs(k.vx) * 0.35;
+      basculer(state, k, 0.7);
       emit(state, { type: 'post' });
       return false;
     }
@@ -896,6 +909,7 @@ export function updatePuck(state) {
       k.vx = c.vx * 0.6;
       k.vy = c.vy * 0.6;
     } else {
+      if (k.libre) poser(k);
       const reach = c.goalie ? 0.45 : TUNE.stick;
       const side = c.goalie ? 0 : TUNE.stickSide;
       k.x = c.x + Math.cos(c.face) * reach - Math.sin(c.face) * side;
@@ -923,22 +937,21 @@ export function updatePuck(state) {
   }
 
   if (k.carrier < 0) {
-    const sp = hyp(k.vx, k.vy);
-    if (k.z > 0 || k.vz > 0) {
-      // En l'air : pas de frottement, il retombe.
-      k.vz -= TUNE.gravity * DT;
-      k.z += k.vz * DT;
-      if (k.z <= 0) {
-        k.z = 0;
-        k.vz = 0;
+    if (k.libre || k.z > 0 || k.vz > 0) {
+      // En l'air, en bascule ou sur la tranche (avenant Q).
+      k.libre = true;
+      avancer(k);
+    } else {
+      const sp = hyp(k.vx, k.vy);
+      if (sp > 0) {
+        const ns = Math.max(0, sp - TUNE.puckFriction * DT);
+        k.vx *= ns / sp;
+        k.vy *= ns / sp;
       }
-    } else if (sp > 0) {
-      const ns = Math.max(0, sp - TUNE.puckFriction * DT);
-      k.vx *= ns / sp;
-      k.vy *= ns / sp;
+      k.x += k.vx * DT;
+      k.y += k.vy * DT;
+      vriller(k);
     }
-    k.x += k.vx * DT;
-    k.y += k.vy * DT;
     const b = boardHit(k.x, k.y, PUCK_R);
     if (b) {
       k.x = b.x;
@@ -949,7 +962,12 @@ export function updatePuck(state) {
         k.vy -= (1 + TUNE.puckBounce) * vn * b.ny;
         k.vx *= 0.94;
         k.vy *= 0.94;
-        if (vn > 4) emit(state, { type: 'board', force: vn });
+        // Le frottement de la bande le fait tourner ; un choc franc peut le déséquilibrer.
+        k.wz += clamp((k.vx * b.ny - k.vy * b.nx) * 2, -15, 15);
+        if (vn > 4) {
+          emit(state, { type: 'board', force: vn });
+          if (rnd(state) < TUNE.basculeBande) basculer(state, k, (vn - 2) / 16);
+        }
       }
     }
   }
@@ -990,6 +1008,7 @@ export function updatePuck(state) {
         k.x = g.x - nx * (GOALIE_R + PUCK_R + 0.02);
         k.y = g.y - ny * (GOALIE_R + PUCK_R + 0.02);
         k.passTarget = -1;
+        basculer(state, k, sp / 40);
         touch(state, g);
         if (part === 'jambieres') g.down = Math.max(g.down, 0.5);
         emit(state, { type: 'save', team: t, kind: 'rebound', part });
@@ -1026,6 +1045,7 @@ export function updatePuck(state) {
         k.vy = (k.vy - 2 * vn * fy) * 0.35 + (rnd(state) - 0.5) * 2;
         k.x = cx - fy * along + fx * 0.1 * Math.sign(before || 1);
         k.y = cy + fx * along + fy * 0.1 * Math.sign(before || 1);
+        basculer(state, k, sp / 50);
         p.pickupCd = 0.25;
       }
       emit(state, { type: 'block', team: p.team, by: p.id, kneel: true });
@@ -1058,6 +1078,7 @@ export function updatePuck(state) {
             k.vy = (k.vy - 2 * vn * ny) * 0.3;
             k.x = p.x + nx * (PLAYER_R + 0.06);
             k.y = p.y + ny * (PLAYER_R + 0.06);
+            basculer(state, k, rel / 50);
             k.passTarget = -1;
             touch(state, p);
             emit(state, { type: 'block', team: p.team });

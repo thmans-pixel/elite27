@@ -8,6 +8,8 @@ import { offRinkPos, periodLabel } from '../sim/state.js';
 import { GOAL_X, boardInfo } from '../sim/geometry.js';
 import { ENGAGEMENT } from '../sim/rules.js';
 import { Crowd } from './crowd.js';
+import { Conduite } from './conduite.js';
+import { Palet, releve } from './palet.js';
 import { Effets } from './effets.js';
 import { Lumiere } from './lumiere.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -194,22 +196,10 @@ export class MatchView {
       return { fig, pos: { x: r.lead, y: r.y, face: Math.PI / 2, vx: 0, vy: 0 }, lead: r.lead, home: r.y, todo: [] };
     });
 
-    this.puck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 20), new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.4, emissive: 0x7a1c00, emissiveIntensity: 0.5 }));
-    if (decor?.palet) {
-      // Palet de Blender, grossi comme l'ancien pour rester lisible depuis la caméra du match.
-      this.puck = decor.palet.clone(true);
-      this.puck.scale.setScalar(2.4);
-      this.puck.traverse((o) => {
-        if (!o.isMesh) return;
-        o.castShadow = true;
-        o.material = o.material.clone();
-        o.material.emissive = new THREE.Color(0x7a1c00);
-        o.material.emissiveIntensity = 0.5;
-      });
-    }
-    this.puck.castShadow = true;
+    this.puck = new Palet(decor?.palet);
+    this.conduite = new Conduite(); // le porteur manie le palet des deux faces de sa palette (avenant Q)
     this.scene.add(this.puck);
-    this.prevPuck = { x: 0, y: 0, z: 0 };
+    this.prevPuck = releve(state.puck);
 
     this.resize();
     this._onResize = () => this.resize();
@@ -248,9 +238,7 @@ export class MatchView {
       q.y = p.y;
       q.face = p.face;
     });
-    this.prevPuck.x = s.puck.x;
-    this.prevPuck.y = s.puck.y;
-    this.prevPuck.z = s.puck.z;
+    this.prevPuck = releve(s.puck);
   }
 
   /** Donne les animations enregistrées des réactions : { nom de la réaction: données du fichier }. */
@@ -295,7 +283,7 @@ export class MatchView {
         o.save = p.save ? { ...p.save } : null;
         return o;
       }),
-      puck: { x: s.puck.x, y: s.puck.y, z: s.puck.z, carrier: s.puck.carrier, lastTeam: s.puck.lastTeam },
+      puck: releve(s.puck),
       tick: s.tick,
       events: events.filter((e) => ['shot', 'michigan', 'fake', 'pass', 'poke', 'foul', 'hit'].includes(e.type)),
     });
@@ -382,12 +370,15 @@ export class MatchView {
     const a = r.frames[r.i];
     const b = r.frames[r.i + 1];
     const alpha = Math.min(1, r.f);
-    const px = lerp(a.puck.x, b.puck.x, alpha);
-    const py = lerp(a.puck.y, b.puck.y, alpha);
+    let px = lerp(a.puck.x, b.puck.x, alpha);
+    let py = lerp(a.puck.y, b.puck.y, alpha);
+    const o = this.manier(b.players, b.puck, d);
+    px += o.x;
+    py += o.y;
     const src = { teams: s.teams, players: b.players, phase: 'play' };
     this.shown = b.players;
     this.drawPlayers(src, b.players, a.players, b.puck, px, py, alpha, d, r.gest, this.marks ?? new Map());
-    this.puck.position.set(px, 0.02 + lerp(a.puck.z, b.puck.z, alpha), py);
+    this.puck.montrer(a.puck, b.puck, alpha, d, px, py);
     this.filets.update(px, py, this.puck.position.y, d);
     for (const ref of this.referees) poseFigure(ref.fig, { ...ref.pos, vx: 0, dt: d, armUp: false });
     // Point suivi : le milieu des deux joueurs concernés, sinon le palet.
@@ -995,6 +986,7 @@ export class MatchView {
         save: p.goalie && p.save ? { part: p.save.part, lat: p.save.lat, h: p.save.h, k: 1 - p.save.t / 0.5 } : null,
         puck: rink && k.carrier === p.id ? { x: px, y: py } : null,
         puckZ: k.carrier === p.id ? k.z : 0,
+        conduite: rink && k.carrier === p.id && !p.goalie ? this.conduite : null,
         turn: rink ? p.turn : 0,
         skid: rink && p.skid,
         back: rink && p.back,
@@ -1015,6 +1007,16 @@ export class MatchView {
     });
   }
 
+  /** Conduite de balle du porteur (conduite.js) : renvoie l'écart du palet affiché, dans le repère de la piste. */
+  manier(players, k, dt, enJeu = true) {
+    const c = enJeu && k.carrier >= 0 ? players[k.carrier] : null;
+    const m = this.conduite.avancer(c && !c.goalie && !(c.charge > 0) && !(k.z > 0) ? c : null, dt);
+    if (c) this.faceConduite = c.face;
+    // Après un tir ou une passe, l'écart s'efface en quelques centièmes de seconde, sans saut.
+    const f = this.faceConduite ?? 0;
+    return { x: Math.cos(f) * m.avant - Math.sin(f) * m.o, y: Math.sin(f) * m.avant + Math.cos(f) * m.o };
+  }
+
   /** Ralenti : rejoue les positions enregistrées à mi-vitesse, caméra près de la cage. */
   renderReplay(dt) {
     const r = this.replay;
@@ -1030,11 +1032,14 @@ export class MatchView {
     const a = r.frames[r.i];
     const b = r.frames[r.i + 1];
     const alpha = Math.min(1, r.f);
-    const px = lerp(a.puck.x, b.puck.x, alpha);
-    const py = lerp(a.puck.y, b.puck.y, alpha);
+    let px = lerp(a.puck.x, b.puck.x, alpha);
+    let py = lerp(a.puck.y, b.puck.y, alpha);
+    const o = this.manier(b.players, b.puck, dt * REPLAY_SPEED);
+    px += o.x;
+    py += o.y;
     const src = { teams: s.teams, players: b.players, phase: 'play' };
     this.drawPlayers(src, b.players, a.players, b.puck, px, py, alpha, dt * REPLAY_SPEED, r.gest, new Map());
-    this.puck.position.set(px, 0.02 + lerp(a.puck.z, b.puck.z, alpha), py);
+    this.puck.montrer(a.puck, b.puck, alpha, dt * REPLAY_SPEED, px, py);
     this.filets.update(px, py, this.puck.position.y, dt * REPLAY_SPEED);
     for (const ref of this.referees) poseFigure(ref.fig, { ...ref.pos, vx: 0, dt: dt * REPLAY_SPEED, armUp: false });
     // Caméra basse, de trois quarts devant la cage, qui suit le palet.
@@ -1057,20 +1062,12 @@ export class MatchView {
     this.moi = (s.humans.find((h) => h.seat === this.seat) ?? (this.seat == null ? s.humans[0] : null))?.selected ?? null;
     let px = lerp(this.prevPuck.x, k.x, alpha);
     let py = lerp(this.prevPuck.y, k.y, alpha);
-    // Dribble (avenant L2) : le porteur fait aller et venir le palet sur sa palette, à l'affichage seulement.
-    const c = k.carrier >= 0 && s.phase === 'play' ? s.players[k.carrier] : null;
-    const drib = c && !c.goalie && !(c.charge > 0) ? 1 - Math.min(1, Math.hypot(c.vx, c.vy) / 9) * 0.6 : 0;
-    this.drib = (this.drib ?? 0) + (drib - (this.drib ?? 0)) * Math.min(1, dt * (drib ? 6 : 20));
-    if (c) this.dribFace = c.face;
-    if (this.drib > 0.01 && this.dribFace != null) {
-      // Après un tir ou une passe, l'écart s'efface en quelques centièmes de seconde, sans saut.
-      const o = Math.sin(this.time * 7.5) * 0.13 * this.drib;
-      px += -Math.sin(this.dribFace) * o;
-      py += Math.cos(this.dribFace) * o;
-    }
+    const o = this.manier(s.players, k, dt, s.phase === 'play' || s.phase === 'shootout');
+    px += o.x;
+    py += o.y;
     this.drawPlayers(s, s.players, this.prev, k, px, py, alpha, dt, this.gest, humanSel);
 
-    this.puck.position.set(px, 0.02 + lerp(this.prevPuck.z, k.z, alpha), py);
+    this.puck.montrer(this.prevPuck, k, alpha, dt, px, py);
     this.filets.update(px, py, this.puck.position.y, dt);
 
     // Arbitres : ils suivent le jeu le long des balustrades, lèvent le bras pendant l'avantage, font les gestes
@@ -1143,7 +1140,6 @@ export class MatchView {
       if (sp > 2.5) this.effets.skid(p.x, p.y, p.vx, p.vy, dt);
     }
     this.effets.update(dt, this.puck);
-    this.effets.chauffer(this.puck);
     if (dt > 0) this.lumiere.piste.rouler(s.players);
 
     // Caméra de retransmission : elle suit le palet en travelling, côté table de marque.

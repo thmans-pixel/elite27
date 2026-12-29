@@ -4,6 +4,7 @@
 // Choix du jeu (voir README) : l'équipe qui reçoit tire la première ; chaque tir est limité à 8 secondes.
 import { DT, GOAL_X, GOAL_HW, GOAL_DEPTH, SPOTS, defenceSpots } from './geometry.js';
 import { rnd, emit, goalieOf, diffOf } from './state.js';
+import { A_PLAT } from './palet.js';
 import { finish, beginFaceoff, restoreGoalies } from './rules.js';
 
 const hyp = Math.hypot;
@@ -98,7 +99,7 @@ function setupShot(state) {
   shooter.face = d > 0 ? 0 : Math.PI;
   shooter.ai.recvPass = false;
   const k = state.puck;
-  Object.assign(k, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carrier: shooter.id, passTarget: -1, dead: false, creaseFoul: false, wasInCrease: 0, pinT: 0, idleT: 0, lastTeam: t, lastTouch: shooter.id, prevTouch: -1 });
+  Object.assign(k, { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ...A_PLAT, carrier: shooter.id, passTarget: -1, dead: false, creaseFoul: false, wasInCrease: 0, pinT: 0, idleT: 0, lastTeam: t, lastTouch: shooter.id, prevTouch: -1 });
   k.lastBy = [-1, -1];
   k.prevBy = [-1, -1];
   k.lastBy[t] = shooter.id;
@@ -166,7 +167,7 @@ export function judgeShot(state) {
   else {
     const sp = hyp(k.vx, k.vy);
     const inGoalMouth = Math.abs(k.y) < GOAL_HW && x > GOAL_X - 0.2;
-    if (sp < 0.5 && k.z <= 0.05) so.over = 'miss';
+    if (sp < 0.5 && k.z <= 0.1) so.over = 'miss';
     else if (x > GOAL_X + 0.3 && !inGoalMouth) so.over = 'miss'; // à côté ou au-dessus
     else if (x > GOAL_X + GOAL_DEPTH + 0.6) so.over = 'miss';
     else if (k.vx * d < -0.5 && x < GOAL_X - 2.5) so.over = 'miss'; // repoussé

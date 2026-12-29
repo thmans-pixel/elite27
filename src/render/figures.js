@@ -2,6 +2,7 @@
 // L'avant d'une figurine est +X, le haut +Y. Les membres sont posés à chaque image par cinématique inverse :
 // on dit où vont les patins, les mains et la palette, les genoux et les coudes suivent.
 import * as THREE from 'three';
+import { RAYON } from '../sim/palet.js';
 
 const SKIN = 0xe2b596;
 const V = () => new THREE.Vector3();
@@ -288,6 +289,7 @@ const _pelvis = V();
 const _t = V();
 const _t2 = V();
 const _want = V();
+const _cond = V();
 const _h = V();
 
 /** Point exprimé dans le repère du buste → repère de la figurine. */
@@ -456,7 +458,7 @@ function gesteDeBase(u, s, speed, dt, empeche) {
 
 /**
  * Anime une figurine. s : { x, y, face, vx, vy, dt, fallen, charge, down, armUp, ring,
- *   puck: {x, y} si elle porte le palet (position sur la piste),
+ *   puck: {x, y} si elle porte le palet (position sur la piste), conduite : { w, o, avant, cote, leve } (conduite.js),
  *   shot / pass : avancement du geste de 0 à 1, poke : { x, y, k } pointe de crosse visée et avancement,
  *   turn (rad/s, virage en cours), skid, back, check, kneel (booléens), dodge (-1, 0, 1 : côté du pas d'esquive),
  *   puckZ : hauteur du palet porté (Michigan), sit : assis (banc des pénalités),
@@ -802,6 +804,7 @@ export function poseFigure(fig, s) {
   fromUpper(u, D.shX, D.shY, D.shZ, armR.sh);
   let oneHand = false;
   if (st) {
+    _cond.set(0, 0, 0);
     if (u.goalie) {
       _want.set(0.7 - 0.1 * down, 0.03, 0.02);
       // Arrêt du bouclier : toute la crosse suit la main, la palette quitte le sol.
@@ -814,6 +817,20 @@ export function poseFigure(fig, s) {
         toLocal(s.puck.x, s.puck.y, _want);
         const l = _want.length() || 1;
         _want.multiplyScalar((l - 0.06) / l).setY(0.03 + (s.puckZ ?? 0) / scale);
+        const m = s.conduite;
+        if (m && m.w > 0.001) {
+          // Conduite de balle (avenant Q) : le milieu de la palette se pose contre le palet, d'un côté puis de l'autre.
+          // La palette prolonge le manche vu de dessus ; `cond` est ce qui change vite, ajouté après le lissage.
+          _h.subVectors(st.heel, st.top).setY(0);
+          if (_h.lengthSq() < 0.01) _h.set(0.8, 0, 0.6);
+          _h.normalize();
+          const e = (m.cote * (RAYON + 0.02)) / scale;
+          toLocal(s.puck.x, s.puck.y, _t).addScaledVector(_h, -0.13).setY(0.03);
+          _t.x -= m.avant / scale;
+          _t.z -= m.o / scale;
+          _want.lerp(_t, m.w);
+          _cond.set(-_h.z * e + m.avant / scale, m.leve / scale, _h.x * e + m.o / scale).multiplyScalar(m.w);
+        }
       }
       if (charge > 0) _want.lerp(_t.set(-0.75, 1.15 + 0.35 * charge, 0.7), ease(Math.min(1, charge * 1.6)) * 0.97); // armé du tir : palette haut derrière
       if (s.shot != null) {
@@ -860,7 +877,13 @@ export function poseFigure(fig, s) {
       if (kneel > 0.01) _want.lerp(_t.set(0.62, 0.03, 0.85), kneel); // crosse à plat, en travers
       if (fall > 0.3 || cw > 0.3) _want.set(0.7, 0.03, 0.5); // crosse lâchée au sol
     }
+    const cond = (u.cond ??= V());
+    st.tip.sub(cond);
+    if (s.puck && s.conduite) cond.copy(_cond);
+    else cond.multiplyScalar(Math.exp(-dt * 25)); // palet parti : la palette rejoint son geste sans saut
     st.tip.lerp(_want, s.shot != null || s.poke || F ? k(40) : k(18));
+
+    st.tip.add(cond);
 
     // La main du haut se place pour que le manche, de longueur fixe, arrive à la palette.
     let tenue = false;

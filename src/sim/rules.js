@@ -1,6 +1,7 @@
 // Arbitrage : coups de sifflet, engagements (9.3.1), pénalités (10.1 à 10.3), buts (9.3.9), chrono (5.4.1).
 import { DT, SPOTS, GOAL_X, HW, HL, nearestSpot, defenceSpots, inCrease, boardInfo } from './geometry.js';
 import { rnd, emit, skatersOnRink, goalieOf } from './state.js';
+import { A_PLAT } from './palet.js';
 import { INFRACTIONS, AUTRES_GESTES } from '../data/infractions.js';
 
 const hyp = Math.hypot;
@@ -41,8 +42,7 @@ export function stopPlay(state, reason, opts) {
   k.passTarget = -1;
   k.vx = 0;
   k.vy = 0;
-  k.vz = 0;
-  k.z = 0;
+  k.vz = 0; // en l'air, il retombe sur place pendant l'arrêt (`retomber`)
   k.dead = true;
   k.pinT = 0;
   for (const t of state.teams) t.ownHalfT = 0;
@@ -489,6 +489,7 @@ export function goalCrossed(state, side, creaseFoul) {
   k.passTarget = -1;
   k.vx = 0;
   k.vy = 0;
+  k.vz = 0;
   k.dead = true;
   for (const p of state.players) p.charge = 0;
   emit(state, entry);
@@ -634,6 +635,7 @@ export function beginFaceoff(state, spot, reason) {
   const k = state.puck;
   k.x = spot.x;
   k.y = spot.y;
+  Object.assign(k, A_PLAT);
   k.z = MAIN_Z; // dans la main de l'arbitre
   k.vx = 0;
   k.vy = 0;
