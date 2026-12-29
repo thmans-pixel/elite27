@@ -63,3 +63,9 @@
 - Piège : le côté du dérapage (`u.skidSide`) n'est connu qu'une image après `p.skid` ; l'ordinateur change `p.back` deux fois en un quart de seconde.
 - Prochaine étape : jugement de Thibault en match ; points 8 et 12 du diagnostic (départ trop vif, toupie à l'arrêt) relèvent de M3 ; roue libre, dos, vie à l'arrêt : avenant à écrire.
 
+
+## 2026-12-29 — nuage — Deux manettes : le joueur 2 sans commandes
+- Fait : manettes attribuées à l'appui sur un bouton (`Input.attribuer`), plus par l'emplacement du navigateur ; manette vue deux fois écartée ; places gardées ; page « Manettes » (connexion, essai, attribution) avant un match à deux ; Start reprend le match en pause.
+- État : partiel — essayé avec des manettes simulées seulement ; cause exacte chez Thibault supposée (emplacement 2 pris par un appareil fantôme ou un double).
+- Fichiers : src/input/input.js, src/main.js, src/ui/controls.js, src/ui/manettes.js, tests/manettes.test.js.
+- Prochaine étape : Thibault essaie avec ses deux manettes.

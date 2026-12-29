@@ -78,7 +78,7 @@ html, body { margin: 0; height: 100%; background: #0d1420; color: var(--text); f
 #pause small { font: 500 16px var(--ui); color: var(--mute); margin-top: 10px; }
 
 /* ---------- menu et fin de match ---------- */
-#menu, #final, #season, #controls, #online {
+#menu, #final, #season, #controls, #manettes, #online {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
   background: radial-gradient(120% 90% at 50% 0%, rgba(26, 42, 68, 0.94), rgba(8, 12, 20, 0.97));
 }
@@ -196,7 +196,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 #help { max-width: 560px; line-height: 1.5; }
 #help small { color: var(--mute); }
 #pause button { font-size: 16px; margin-top: 22px; pointer-events: auto; }
-#controlsBtn { margin: 10px 0 0 8px; }
+#controlsBtn, #manettesBtn { margin: 10px 0 0 8px; }
 #seasonBtn { display: inline-block; }
 .pen.misc { border-color: #8a7bd8; color: #c9c1f5; }
 .sheet small { color: var(--mute); }
@@ -326,7 +326,7 @@ body.arbitre #netInfo { left: 34%; max-width: 46vw; }
 body.tactile button { padding: 12px 16px; min-height: 44px; }
 body.tactile #help, body.tactile #refBtn, body.tactile kbd { display: none !important; }
 body.tactile .opt[data-opt='jeu'], body.tactile .opt[data-opt='switch'], body.tactile .opt[data-opt='lines'], body.tactile .opt[data-opt='humans'], body.tactile .opt[data-opt='quality'], body.tactile .opt[data-opt='players'], body.tactile .opt[data-opt='arbitre'] { display: none; }
-body.tactile #pause small, body.tactile #pauseControls { display: none; }
+body.tactile #pause small, body.tactile #pauseControls, body.tactile #pauseManettes, body.tactile #manettesBtn { display: none; }
 body.tactile #noms { bottom: 8px; font-size: 13px; padding: 5px 9px; }
 @media (max-height: 520px) {
   #menu, #menu .card { max-height: 100vh; overflow-y: auto; }
@@ -372,3 +372,24 @@ body.tactile #pause > div { flex-basis: 100%; text-align: center; }
 body.tactile #pause button { margin: 0 4px; }
 body.tactile #hud { inset: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 body.tactile #padInfo { display: none; }
+
+/* Page « Manettes » */
+#manettes { z-index: 30; }
+#manettes[hidden], #manettes button[hidden] { display: none; }
+#manettesPlay, #manettesClose { margin-top: 14px; }
+#manettes h2 { margin: 6px 0 14px; font: 800 34px/1 var(--num); }
+#manettesEtat { margin: 0 0 14px; font-weight: 600; color: var(--gold); }
+#manettesEtat.ok { color: #7dff7a; }
+#manettesJoueurs { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+#manettesJoueurs > div { flex: 1; min-width: 200px; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+#manettesJoueurs > div.ok { border-color: #7dff7a; }
+#manettesJoueurs small, .manette small { color: var(--mute); font-weight: 400; }
+#manettesJoueurs span { font: 700 20px var(--num); }
+.manette { padding: 12px 14px; margin-bottom: 10px; background: rgba(255, 255, 255, 0.04); border-radius: 10px; }
+.manette p { margin: 0 0 10px; }
+.manette .essai { display: flex; align-items: center; gap: 16px; }
+.manette .stick { flex: none; width: 56px; height: 56px; border: 2px solid var(--line); border-radius: 50%; display: grid; place-items: center; }
+.manette .stick i { width: 16px; height: 16px; border-radius: 50%; background: var(--gold); }
+.manette .touches { display: flex; flex-wrap: wrap; gap: 6px; }
+.manette .touches i { font: 700 13px var(--num); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--mute); }
+.manette .touches i.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
