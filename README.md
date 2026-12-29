@@ -70,6 +70,10 @@ remontée en cours de match). Ultra ajoute quatre projecteurs à ombres multiple
 de contact au sol ; en Ultra et Haute, la piste reflète la salle et les joueurs et garde les traces de roues ; Ultra et Haute, un halo autour des
 écrans, du palet frappé fort et des flashs ; sauf en Basse, chaque salle a son ambiance (gymnase clair, finale aux
 tribunes sombres). Le choix est gardé sur ce navigateur.
+Sauf en Basse, un but allume la lampe rouge derrière la cage et, dans la salle de la finale, fait tomber des confettis.
+En Ultra et Haute, on voit les faisceaux des projecteurs, qui balaient la piste après un but, et la finale s'ouvre sur
+l'entrée des deux équipes dans le noir (passe, tir, Entrée, Espace ou clic pour la passer). En Ultra, les ralentis ont
+une profondeur de champ et un flou de mouvement.
 Réglage « Caméra » : Proche (par défaut : plus près du jeu, elle anticipe la course du palet et tremble un peu sur
 un tir fort ou une charge) ou Large (la caméra d'avant). Sauf en qualité basse, la salle se reflète sur les
 casques, les crosses et la piste, le palet laisse une traînée sur un tir fort, les dérapages font une gerbe et le

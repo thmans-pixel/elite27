@@ -143,6 +143,9 @@ let replayIn = null;
 let replayShown = false;
 let replayHeld = false;
 let rush = false;
+let entreeVue = false; // entrée des équipes en cours, affichée par le bandeau #entree
+let passer = false; // clic, Entrée ou Espace pendant l'entrée des équipes
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, (e) => entreeVue && (type === 'pointerdown' || ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) && (passer = true));
 function showReplay(on) {
   replayShown = on;
   $('replay').hidden = !on;
@@ -348,7 +351,25 @@ async function start(depart = null) {
   last = performance.now();
   window.__elite27 = { state, view, sound, enligne };
   window.__arb = arb;
+  // Finale : entrée des équipes, avant que la logique ne démarre (ni en ligne, ni à l'arbitrage, ni à l'entraînement).
+  passer = false;
+  replayHeld = true;
+  view.onEntree = (quoi) => {
+    sound.cheer(1);
+    $('entree').querySelector('small').textContent = quoi === 2 ? 'Finale Élite 27' : quoi ? 'Les visiteurs' : 'Et voici';
+    $('entree').querySelector('b').textContent = quoi === 2 ? `${home.nom} — ${away.nom}` : quoi ? away.nom : home.nom;
+  };
+  montrerEntree(finale && !net && !arb && !training && params.get('entree') !== 'non' && view.startEntree());
   requestAnimationFrame(frame);
+}
+
+function montrerEntree(on) {
+  entreeVue = on;
+  document.body.classList.toggle('entree', on);
+  $('entree').hidden = !on;
+  if (!on) return;
+  $('entree').querySelector('small').textContent = 'Finale Élite 27';
+  $('entree').querySelector('b').textContent = '';
 }
 
 /** Vibration des manettes (avenant L3) : tir, charge donnée ou reçue par le patineur dirigé, but. */
@@ -423,6 +444,18 @@ function frame(now) {
     $('help').innerHTML = reminder(usesPad, state.cfg.simple) + (state.cfg.training ? '<br><small>Entraînement : la touche du temps mort, ou « Nouveau palet » dans la pause, redonne un palet.</small>' : '');
   }
   measure(dt);
+  if (entreeVue) {
+    // Entrée des équipes : le match n'a pas commencé. Passe, tir, Entrée, Espace ou un clic la passent.
+    const press = !paused && state.humans.some((_, i) => {
+      const r = input.read(i);
+      return r.pass || r.shoot;
+    });
+    if (view.entree && !paused && ((press && !replayHeld) || passer)) view.endEntree();
+    replayHeld = press;
+    passer = false;
+    if (!view.entree) montrerEntree(false);
+    acc = 0;
+  }
   if (view.replaying) {
     // Pendant le ralenti, le match attend. Passe ou tir le saute.
     const press = state.humans.some((_, i) => {
@@ -458,7 +491,7 @@ function frame(now) {
     enligne.commander(input.read(0), now);
     enligne.attenteArbitre(state.phase === 'final' ? null : state.ref?.wait, now);
     if (arb && !arb.formation && arb.observe([]) && !arb.active) arb.open([]);
-  } else if (!paused && !view.replaying && !arb?.active) {
+  } else if (!paused && !view.replaying && !entreeVue && !arb?.active) {
     acc += dt * speed * (rush ? 3 : 1);
     let guard = 0;
     while (acc >= DT && guard++ < 240) {
