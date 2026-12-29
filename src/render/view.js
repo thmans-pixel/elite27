@@ -54,9 +54,10 @@ const fondu = (t, d, entree = 0.06, sortie = 0.12) => Math.max(0, Math.min(1, t 
 export const QUALITY = {
   // env : reflets de la salle (avenant L1) ; effets : traînée, gerbe, flashs.
   // hdr : chaîne d'image et ambiance de la salle (avenant O1) ; halo : finesse du halo (0 : aucun) ;
-  // projos : quatre projecteurs, chacun avec ses ombres.
-  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true },
-  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5 },
+  // projos : quatre projecteurs, chacun avec ses ombres ; reflets : taille du reflet de la piste, en part de l'écran ;
+  // contact : occlusion ambiante (avenant O2).
+  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true, reflets: 0.5, refletPublic: true, contact: true },
+  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5, reflets: 1 / 3 },
   moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true, env: 1, effets: true, hdr: true },
   basse: { ratio: 1, shadow: 0, crowd: 0.35, animated: false, env: 0, effets: false },
 };
@@ -1143,6 +1144,7 @@ export class MatchView {
     }
     this.effets.update(dt, this.puck);
     this.effets.chauffer(this.puck);
+    if (dt > 0) this.lumiere.piste.rouler(s.players);
 
     // Caméra de retransmission : elle suit le palet en travelling, côté table de marque.
     // Le point visé reste proche de l'aplomb de la caméra : la piste est toujours vue de face, jamais en biais.

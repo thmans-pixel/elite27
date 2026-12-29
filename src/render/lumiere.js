@@ -2,6 +2,7 @@
 // dynamique (HDR), halo des sources lumineuses et étalonnage. Affichage seulement : rien ici ne touche au match.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { Piste } from './piste.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 /**
@@ -41,6 +42,49 @@ const FINITION = {
     }`,
 };
 
+// Position dans le repère de la caméra, d'après la profondeur.
+const LIRE = `
+uniform sampler2D tProfondeur; uniform mat4 inv; varying vec2 vUv;
+vec3 lire( vec2 uv ) { vec4 p = inv * vec4( vec3( uv, texture2D( tProfondeur, uv ).x ) * 2.0 - 1.0, 1.0 ); return p.xyz / p.w; }`;
+
+/** Occlusion ambiante : autour de chaque point, dans un rayon de 45 cm, ce qui dépasse de la surface l'assombrit. */
+const CONTACT = `${LIRE}
+uniform mat4 proj; uniform vec2 pas;
+void main() {
+  vec3 p = lire( vUv );
+  // Normale tirée des voisins les plus proches en profondeur, pour ne pas mélanger un joueur et le sol derrière lui.
+  vec3 d = lire( vUv + vec2( pas.x, 0. ) ) - p, g = p - lire( vUv - vec2( pas.x, 0. ) );
+  vec3 h = lire( vUv + vec2( 0., pas.y ) ) - p, b = p - lire( vUv - vec2( 0., pas.y ) );
+  vec3 n = normalize( cross( abs( d.z ) < abs( g.z ) ? d : g, abs( h.z ) < abs( b.z ) ? h : b ) );
+  float R = 0.45, rayon = R * proj[ 1 ][ 1 ] * 0.5 / -p.z, a = 0.0;
+  float angle = 6.2832 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+  for ( int i = 0; i < 14; i ++ ) {
+    float r = sqrt( ( float( i ) + 0.5 ) / 14.0 ), t = angle + float( i ) * 2.39996;
+    vec3 v = lire( vUv + vec2( cos( t ) * pas.x / pas.y, sin( t ) ) * r * rayon ) - p;
+    float l = length( v );
+    a += max( dot( v, n ) / ( l + 1e-4 ) - 0.12, 0.0 ) * ( 1.0 - smoothstep( R * 0.6, R * 1.4, l ) );
+  }
+  gl_FragColor = vec4( clamp( 1.0 - a * 5.0 / 14.0, 0.0, 1.0 ), 0.0, 0.0, 1.0 );
+}`;
+
+/** Copie sans anticrénelage ; l'occlusion y est lissée sans déborder d'un objet sur l'autre. */
+const COPIE = `${LIRE}
+uniform sampler2D tImage, tCreux; uniform vec2 pas; uniform float contact;
+void main() {
+  vec4 c = texture2D( tImage, vUv );
+  if ( contact > 0.0 ) {
+    float z = lire( vUv ).z, a = 0.0, k = 0.0;
+    for ( int i = -2; i <= 2; i ++ ) for ( int j = -2; j <= 2; j ++ ) {
+      vec2 uv = vUv + vec2( i, j ) * pas;
+      float w = exp( -abs( lire( uv ).z - z ) * 6.0 ) + 1e-4;
+      a += w * texture2D( tCreux, uv ).r; k += w;
+    }
+    // Les sources de lumière et les points très clairs ne s'assombrissent pas.
+    c.rgb *= mix( 1.0, a / k, contact * ( 1.0 - smoothstep( 1.0, 1.7, max( c.r, max( c.g, c.b ) ) ) ) );
+  }
+  gl_FragColor = c;
+}`;
+
 export class Lumiere {
   /** vue : MatchView déjà construite ; tribunes : objets du public (assombris selon l'ambiance). */
   constructor(vue, tribunes = []) {
@@ -62,6 +106,8 @@ export class Lumiere {
       if (o.isMesh && o.material.name === 'M_Ecran') this.ecrans.set(o.material, o.material.emissiveIntensity);
     });
     this.tableau = vue.arena.tableau ?? null;
+    this.tribunes = tribunes;
+    this.piste = new Piste(vue);
 
     // Quatre projecteurs en croix : chaque joueur porte plusieurs ombres légères, comme dans une vraie salle.
     this.projos = PROJOS.map(([x, z]) => {
@@ -85,10 +131,14 @@ export class Lumiere {
   chaine() {
     if (this.image) return;
     const type = THREE.HalfFloatType;
-    this.image = new THREE.WebGLRenderTarget(4, 4, { type, samples: 4 });
+    this.image = new THREE.WebGLRenderTarget(4, 4, { type, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) });
     this.fond = new THREE.WebGLRenderTarget(4, 4, { type, depthBuffer: false });
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.5, SEUIL_HALO);
-    this.copie = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tImage: { value: this.image.texture } }, vertexShader: FINITION.vertexShader, fragmentShader: 'uniform sampler2D tImage; varying vec2 vUv; void main() { gl_FragColor = texture2D( tImage, vUv ); }', toneMapped: false, depthTest: false, depthWrite: false }));
+    this.copie = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tImage: { value: this.image.texture } }, vertexShader: FINITION.vertexShader, fragmentShader: COPIE, toneMapped: false, depthTest: false, depthWrite: false }));
+    // Occlusion ambiante, à demi-taille : elle se lit dans la profondeur de la scène, sans la redessiner.
+    this.creux = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
+    this.contact = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tProfondeur: { value: this.image.depthTexture }, proj: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, pas: { value: new THREE.Vector2() } }, vertexShader: FINITION.vertexShader, fragmentShader: CONTACT, toneMapped: false, depthTest: false, depthWrite: false }));
+    Object.assign(this.copie.material.uniforms, { tCreux: { value: this.creux.texture }, tProfondeur: { value: this.image.depthTexture }, inv: { value: new THREE.Matrix4() }, pas: { value: new THREE.Vector2() }, contact: { value: 0 } });
     this.finition = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tImage: { value: null }, vignette: { value: 0 }, contraste: { value: 0 }, saturation: { value: 1 } }, ...FINITION, depthTest: false, depthWrite: false }));
   }
 
@@ -96,7 +146,8 @@ export class Lumiere {
   regler(q) {
     const { vue, amb } = this;
     this.active = !!q.hdr;
-    this.halo = q.hdr ? q.halo : 0;
+    this.halo = q.hdr ? (q.halo ?? 0) : 0;
+    this.piste.regler(q);
     const projos = this.active && q.projos;
     for (const s of this.projos) s.visible = projos;
     for (const [m, c] of this.sombres) m.color.copy(c).multiplyScalar(!this.active ? 1 : projos ? amb.gradins : amb.tribunes);
@@ -115,6 +166,8 @@ export class Lumiere {
       vue.renderer.toneMappingExposure = amb.exposition;
       this.chaine();
       this.bloom.strength = amb.halo;
+      this.creuse = !!q.contact;
+      this.copie.material.uniforms.contact.value = q.contact ? 1 : 0;
       const u = this.finition.material.uniforms;
       u.vignette.value = amb.vignette;
       u.contraste.value = amb.contraste;
@@ -135,6 +188,14 @@ export class Lumiere {
     if (!this.image) return;
     const t = this.vue.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.image.setSize(t.x, t.y);
+    this.piste.taille(t.x, t.y);
+    if (this.creuse) {
+      const l = Math.ceil(t.x / 2);
+      const h = Math.ceil(t.y / 2);
+      this.creux.setSize(l, h);
+      this.contact.material.uniforms.pas.value.set(1 / l, 1 / h);
+      this.copie.material.uniforms.pas.value.set(1 / l, 1 / h);
+    }
     if (!this.halo) return;
     this.fond.setSize(t.x, t.y);
     this.bloom.setSize(Math.round(t.x * this.halo), Math.round(t.y * this.halo));
@@ -144,11 +205,23 @@ export class Lumiere {
   dessiner(camera) {
     const { renderer: r, scene } = this.vue;
     if (!this.active) return r.render(scene, camera);
+    // Le reflet passe le premier et calcule les ombres ; l'image principale s'en sert sans les refaire.
+    this.piste.refleter(camera, this.tribunes);
+    const ombres = r.shadowMap.autoUpdate;
+    if (this.piste.part) r.shadowMap.autoUpdate = false;
     r.setRenderTarget(this.image);
     r.render(scene, camera);
+    r.shadowMap.autoUpdate = ombres;
     let sortie = this.image;
     if (this.halo) {
       // Copie sans anticrénelage : le halo s'ajoute dans l'image qu'il vient de lire.
+      if (this.creuse) {
+        this.contact.material.uniforms.proj.value.copy(camera.projectionMatrix);
+        this.contact.material.uniforms.inv.value.copy(camera.projectionMatrixInverse);
+        this.copie.material.uniforms.inv.value.copy(camera.projectionMatrixInverse);
+        r.setRenderTarget(this.creux);
+        this.contact.render(r);
+      }
       r.setRenderTarget(this.fond);
       this.copie.render(r);
       this.bloom.render(r, null, this.fond);
@@ -162,7 +235,7 @@ export class Lumiere {
   /** Rend la mémoire de la carte graphique quand la qualité descend jusqu'à basse. */
   liberer() {
     if (!this.image) return;
-    for (const o of [this.image, this.fond, this.bloom, this.copie.material, this.finition.material]) o.dispose();
+    for (const o of [this.image.depthTexture, this.image, this.fond, this.creux, this.bloom, this.contact.material, this.copie.material, this.finition.material]) o.dispose();
     this.image = null;
   }
 }
