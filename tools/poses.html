@@ -168,12 +168,14 @@
       // ?seq=transition&de=12&vers=0 (avenant M1) : le passage d'un mouvement de la planche `mouvements` (ou de
       // &planche=…) à un autre, en dix temps de 40 ms ; de et vers sont les numéros des poses de la planche.
       let VERS = null;
+      // &ms=90 : écart entre deux figurines d'une transition (40 ms par défaut), pour voir un geste long en entier.
+      const MS = +q.get('ms') || 40;
       if (q.get('seq') === 'transition') {
         const liste = PLANCHES[q.get('planche')] ?? PLANCHES.mouvements;
         const A = liste[+q.get('de') || 0];
         VERS = liste[+q.get('vers') || 0];
         POSES.length = 0;
-        for (let i = 0; i < 10; i++) POSES.push([`${A[0]} → ${VERS[0]}, ${i * 40} ms`, A[1]]);
+        for (let i = 0; i < 10; i++) POSES.push([`${A[0]} → ${VERS[0]}, ${i * MS} ms`, A[1]]);
       }
       // &seule=3 : une seule pose de la planche, au centre, pour la regarder de près (avec &cam=…).
       const SEULE = q.has('seule') ? POSES[+q.get('seule')] : null;
@@ -238,7 +240,7 @@
         const pose = fabrique(o, x, y, i);
         const pose2 = VERS ? fabrique(VERS[1], x, y, i) : null;
         if (q.get('inertie') === '0') f.userData.inertie = false; // &inertie=0 : sans le fondu de geste à geste
-        return { f, pose, pose2, pas: i * 2.4 };
+        return { f, pose, pose2, pas: (i * MS * 60) / 1000 };
       });
       const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.5, 100);
       cam.position.set(0, 11, 22);
