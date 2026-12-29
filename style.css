@@ -393,3 +393,10 @@ body.tactile #padInfo { display: none; }
 .manette .touches { display: flex; flex-wrap: wrap; gap: 6px; }
 .manette .touches i { font: 700 13px var(--num); padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--mute); }
 .manette .touches i.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+
+/* Entrée des équipes à la finale (avenant O3) : le tableau de marque attend, seul le nom de l'équipe s'affiche. */
+#entree { position: fixed; left: 0; right: 0; bottom: 9%; text-align: center; pointer-events: none; color: #fff; text-shadow: 0 3px 18px rgba(0, 0, 0, 0.8); }
+#entree small { display: block; font: 600 18px var(--ui); letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold); }
+#entree b { display: block; font: 800 56px/1.15 var(--num); text-transform: uppercase; min-height: 1.15em; }
+#entree i { display: block; margin-top: 10px; font: 500 13px var(--ui); color: var(--mute); }
+body.entree #scorebar, body.entree #pens, body.entree #help, body.entree #who, body.entree #call, body.entree #noms { visibility: hidden; }

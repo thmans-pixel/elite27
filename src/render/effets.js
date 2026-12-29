@@ -23,7 +23,7 @@ function rond() {
   return disque;
 }
 
-function pointsMaterial(color, size) {
+export function pointsMaterial(color, size) {
   return new THREE.PointsMaterial({ color, size, map: rond(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, sizeAttenuation: true });
 }
 

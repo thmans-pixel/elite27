@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { Piste } from './piste.js';
+import { Spectacle } from './spectacle.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 /**
@@ -69,7 +70,7 @@ void main() {
 
 /** Copie sans anticrénelage ; l'occlusion y est lissée sans déborder d'un objet sur l'autre. */
 const COPIE = `${LIRE}
-uniform sampler2D tImage, tCreux; uniform vec2 pas; uniform float contact;
+uniform sampler2D tImage, tCreux, tFaisceaux; uniform vec2 pas, pasF; uniform float contact, faisceaux;
 void main() {
   vec4 c = texture2D( tImage, vUv );
   if ( contact > 0.0 ) {
@@ -82,7 +83,39 @@ void main() {
     // Les sources de lumière et les points très clairs ne s'assombrissent pas.
     c.rgb *= mix( 1.0, a / k, contact * ( 1.0 - smoothstep( 1.0, 1.7, max( c.r, max( c.g, c.b ) ) ) ) );
   }
+  if ( faisceaux > 0.0 ) {
+    // L'image des faisceaux est petite et granuleuse : on l'adoucit en la relisant.
+    vec3 f = vec3( 0.0 ); float k = 0.0;
+    for ( int i = -2; i <= 2; i ++ ) for ( int j = -2; j <= 2; j ++ ) {
+      float w = exp( -0.35 * float( i * i + j * j ) );
+      f += w * texture2D( tFaisceaux, vUv + vec2( i, j ) * pasF ).rgb; k += w;
+    }
+    c.rgb += f / k;
+  }
   gl_FragColor = c;
+}`;
+
+/**
+ * Ralentis (avenant O3) : ce qui est loin du point de netteté est flou, et l'image garde une part de la précédente,
+ * ce qui étire les mouvements comme le ferait une vraie caméra.
+ */
+const FLOU = `${LIRE}
+uniform sampler2D tImage, tMemoire; uniform float net, ampleur, memoire, format;
+float cercle( float z ) { return ampleur * clamp( ( abs( 1.0 + net / z ) - 0.14 ) * 1.5, 0.0, 1.0 ); }
+void main() {
+  float zc = lire( vUv ).z, rc = cercle( zc );
+  vec3 s = texture2D( tImage, vUv ).rgb; float k = 1.0;
+  float angle = 6.2832 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+  for ( int i = 0; i < 36; i ++ ) {
+    float r = ampleur * sqrt( ( float( i ) + 0.5 ) / 36.0 ), t = angle + float( i ) * 2.39996;
+    vec2 uv = vUv + vec2( cos( t ) * format, sin( t ) ) * r;
+    float z = lire( uv ).z, c = cercle( z );
+    // Un point plus loin ne déborde pas sur ce qui est net devant lui.
+    if ( z < zc - 0.4 ) c = min( c, rc );
+    float w = smoothstep( r - 0.0012, r + 0.0012, c );
+    s += w * min( texture2D( tImage, uv ).rgb, vec3( 6.0 ) ); k += w;
+  }
+  gl_FragColor = vec4( mix( s / k, texture2D( tMemoire, vUv ).rgb, memoire ), 1.0 );
 }`;
 
 export class Lumiere {
@@ -108,6 +141,8 @@ export class Lumiere {
     this.tableau = vue.arena.tableau ?? null;
     this.tribunes = tribunes;
     this.piste = new Piste(vue);
+    this.spectacle = new Spectacle(vue);
+    this.flou = null; // au ralenti : { net, memoire } (posé par view.js avant dessiner)
 
     // Quatre projecteurs en croix : chaque joueur porte plusieurs ombres légères, comme dans une vraie salle.
     this.projos = PROJOS.map(([x, z]) => {
@@ -138,7 +173,7 @@ export class Lumiere {
     // Occlusion ambiante, à demi-taille : elle se lit dans la profondeur de la scène, sans la redessiner.
     this.creux = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
     this.contact = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tProfondeur: { value: this.image.depthTexture }, proj: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, pas: { value: new THREE.Vector2() } }, vertexShader: FINITION.vertexShader, fragmentShader: CONTACT, toneMapped: false, depthTest: false, depthWrite: false }));
-    Object.assign(this.copie.material.uniforms, { tCreux: { value: this.creux.texture }, tProfondeur: { value: this.image.depthTexture }, inv: { value: new THREE.Matrix4() }, pas: { value: new THREE.Vector2() }, contact: { value: 0 } });
+    Object.assign(this.copie.material.uniforms, { tCreux: { value: this.creux.texture }, tProfondeur: { value: this.image.depthTexture }, inv: { value: new THREE.Matrix4() }, pas: { value: new THREE.Vector2() }, contact: { value: 0 }, tFaisceaux: { value: null }, pasF: { value: new THREE.Vector2() }, faisceaux: { value: 0 } });
     this.finition = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tImage: { value: null }, vignette: { value: 0 }, contraste: { value: 0 }, saturation: { value: 1 } }, ...FINITION, depthTest: false, depthWrite: false }));
   }
 
@@ -148,6 +183,9 @@ export class Lumiere {
     this.active = !!q.hdr;
     this.halo = q.hdr ? (q.halo ?? 0) : 0;
     this.piste.regler(q);
+    this.spectacle.regler(q);
+    this.flouPermis = !!q.flou;
+    if (!q.flou) this.libererFlou();
     const projos = this.active && q.projos;
     for (const s of this.projos) s.visible = projos;
     for (const [m, c] of this.sombres) m.color.copy(c).multiplyScalar(!this.active ? 1 : projos ? amb.gradins : amb.tribunes);
@@ -181,6 +219,23 @@ export class Lumiere {
       vue.renderer.toneMappingExposure = 0.92;
       this.liberer();
     }
+    this.base = { ciel: vue.hemi.intensity, soleil: vue.sun.intensity, appoint: vue.fill.intensity, env: vue.scene.environmentIntensity, reflet: this.piste.u.reflet.value };
+    this.clarte = 1;
+  }
+
+  /** Baisse ou remonte toute la salle (but, entrée des équipes) sans toucher au réglage de l'ambiance. */
+  moduler(k) {
+    if (!this.active || k === this.clarte) return;
+    this.clarte = k;
+    const { vue, base } = this;
+    vue.hemi.intensity = base.ciel * k;
+    vue.sun.intensity = base.soleil * k;
+    vue.fill.intensity = base.appoint * k;
+    vue.scene.environmentIntensity = base.env * k;
+    for (const m of vue.pisteMats) m.envMapIntensity = 0.12 * k;
+    for (const s of this.projos) s.intensity = this.amb.projo * k;
+    this.piste.u.reflet.value = base.reflet * (0.3 + 0.7 * k);
+    for (const m of this.ecrans.keys()) m.emissiveIntensity = ECRAN * (0.45 + 0.55 * k);
   }
 
   /** Taille de l'image en pixels réels ; `halo` 0,5 : halo calculé à demi-taille (qualité haute). */
@@ -189,6 +244,8 @@ export class Lumiere {
     const t = this.vue.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.image.setSize(t.x, t.y);
     this.piste.taille(t.x, t.y);
+    this.spectacle.taille(t.x, t.y);
+    if (this.memoires) for (const m of this.memoires) m.setSize(t.x, t.y);
     if (this.creuse) {
       const l = Math.ceil(t.x / 2);
       const h = Math.ceil(t.y / 2);
@@ -205,6 +262,7 @@ export class Lumiere {
   dessiner(camera) {
     const { renderer: r, scene } = this.vue;
     if (!this.active) return r.render(scene, camera);
+    this.moduler(this.spectacle.niveau);
     // Le reflet passe le premier et calcule les ombres ; l'image principale s'en sert sans les refaire.
     this.piste.refleter(camera, this.tribunes);
     const ombres = r.shadowMap.autoUpdate;
@@ -222,14 +280,55 @@ export class Lumiere {
         r.setRenderTarget(this.creux);
         this.contact.render(r);
       }
+      const c = this.copie.material.uniforms;
+      c.faisceaux.value = this.spectacle.part ? 1 : 0;
+      if (this.spectacle.part) {
+        this.spectacle.dessiner(r, camera, this.image.depthTexture, this.amb.teinte);
+        c.tFaisceaux.value = this.spectacle.image.texture;
+        c.pasF.value.set(1 / this.spectacle.image.width, 1 / this.spectacle.image.height);
+      }
       r.setRenderTarget(this.fond);
       this.copie.render(r);
+      if (this.flou && this.flouPermis) this.flouter(r, camera);
+      else this.suite = false;
       this.bloom.render(r, null, this.fond);
       sortie = this.fond;
     }
     this.finition.material.uniforms.tImage.value = sortie.texture;
     r.setRenderTarget(null);
     this.finition.render(r);
+  }
+
+  /** Profondeur de champ et traînée du mouvement, entre la copie et le halo. */
+  flouter(r, camera) {
+    if (!this.memoires) {
+      const type = THREE.HalfFloatType;
+      this.memoires = [0, 1].map(() => new THREE.WebGLRenderTarget(this.image.width, this.image.height, { type, depthBuffer: false }));
+      const passe = (uniforms, fragmentShader) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, vertexShader: FINITION.vertexShader, fragmentShader, toneMapped: false, depthTest: false, depthWrite: false }));
+      this.flouPasse = passe({ tProfondeur: { value: this.image.depthTexture }, inv: { value: new THREE.Matrix4() }, tImage: { value: this.fond.texture }, tMemoire: { value: null }, net: { value: 12 }, ampleur: { value: 0.007 }, memoire: { value: 0 }, format: { value: 1 } }, FLOU);
+      this.report = passe({ tImage: { value: null } }, 'uniform sampler2D tImage; varying vec2 vUv; void main() { gl_FragColor = texture2D( tImage, vUv ); }');
+    }
+    const [avant, apres] = this.memoires;
+    const u = this.flouPasse.material.uniforms;
+    u.inv.value.copy(camera.projectionMatrixInverse);
+    u.tMemoire.value = avant.texture;
+    u.net.value = this.flou.net;
+    u.memoire.value = this.suite ? this.flou.memoire : 0; // première image d'un ralenti : rien à garder
+    u.format.value = this.image.height / this.image.width;
+    this.suite = true;
+    r.setRenderTarget(apres);
+    this.flouPasse.render(r);
+    this.memoires.reverse();
+    this.report.material.uniforms.tImage.value = apres.texture;
+    r.setRenderTarget(this.fond);
+    this.report.render(r);
+  }
+
+  libererFlou() {
+    if (!this.memoires) return;
+    for (const o of [...this.memoires, this.flouPasse.material, this.report.material]) o.dispose();
+    this.memoires = null;
+    this.suite = false;
   }
 
   /** Rend la mémoire de la carte graphique quand la qualité descend jusqu'à basse. */

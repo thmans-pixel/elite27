@@ -90,6 +90,11 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Piste (avenant O2) : `src/render/piste.js` dessine la scène en miroir avant l'image principale (`refleter`, qui calcule
   aussi les ombres de l'image), complète la matière `M_Piste` et accumule les traces de roues (`rouler`). Un objet au
   calque 1 ne se voit que dans le reflet. Le sol est en dalles de PVC, satinées : jamais d'effet miroir (`REFLET`, `MAT`). L'occlusion ambiante (`CONTACT`, lumiere.js) lit la profondeur de la scène.
+- Moments forts (avenant O3) : `src/render/spectacle.js` tient les faisceaux (lus dans la profondeur de la scène, ajoutés par
+  `COPIE` dans lumiere.js), la lampe de but, les projecteurs mobiles, les confettis et l'entrée des équipes (copies des
+  joueurs, le match attend dans `main.js` : `entreeVue`). `niveau` baisse la salle par `Lumiere.moduler` : ne pas régler une
+  lumière de la salle ailleurs pendant le match. Flou des ralentis : `lumiere.flou`, posé par `view.js` avant `dessiner`.
+  `?entree=non` saute l'entrée.
 - Traces de palet sur les balustrades : `src/render/palets.js` (`NOMBRE` règle la densité par zone) les peint dans la matière de la
   balustrade par `salir`, à appeler dans tout nouveau `onBeforeCompile` de balustrade.
 - Fautes à l'écran : la logique émet `foul` (code, fautif, victime) ; `view.js` en tire le geste du fautif

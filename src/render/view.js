@@ -57,9 +57,10 @@ export const QUALITY = {
   // env : reflets de la salle (avenant L1) ; effets : traînée, gerbe, flashs.
   // hdr : chaîne d'image et ambiance de la salle (avenant O1) ; halo : finesse du halo (0 : aucun) ;
   // projos : quatre projecteurs, chacun avec ses ombres ; reflets : taille du reflet de la piste, en part de l'écran ;
-  // contact : occlusion ambiante (avenant O2).
-  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true, reflets: 0.3, refletPublic: true, contact: true },
-  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5, reflets: 0.2 },
+  // contact : occlusion ambiante (avenant O2) ; faisceaux : taille de leur image, en part de l'écran ; flou : profondeur
+  // de champ et traînée du mouvement aux ralentis (avenant O3).
+  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true, reflets: 0.3, refletPublic: true, contact: true, faisceaux: 1 / 3, flou: true },
+  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5, reflets: 0.2, faisceaux: 0.25 },
   moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true, env: 1, effets: true, hdr: true },
   basse: { ratio: 1, shadow: 0, crowd: 0.35, animated: false, env: 0, effets: false },
 };
@@ -269,6 +270,7 @@ export class MatchView {
     }
     this.effets.setEnabled(q.effets);
     this.lumiere.regler(q); // en dernier : l'ambiance de la salle remplace les lumières posées plus haut
+    if (!this.entree) this.camera.near = 4; // la qualité a pu couper l'entrée des équipes
     this.resize();
   }
 
@@ -297,6 +299,7 @@ export class MatchView {
     // Les trois dernières secondes ; la bande elle-même reste disponible pour la révision du mode Arbitre.
     this.replay = { frames: this.tape.slice(-Math.round(REPLAY_T / DT)), i: 0, f: 0, side, gest: this.state.players.map(newGest) };
     if (this.tapeT <= REPLAY_T) this.tape = [];
+    this.lumiere.spectacle.attendre();
     return true;
   }
 
@@ -406,6 +409,7 @@ export class MatchView {
     const w = this.renderer.domElement.clientWidth;
     const h = this.renderer.domElement.clientHeight;
     if (w > 900) c.setViewOffset(w, h, Math.min(210, w * 0.16), 0, w, h);
+    this.lumiere.spectacle.update(d, { jeu: true });
     c.updateMatrixWorld();
     this.etiqueter();
     this.lumiere.dessiner(c);
@@ -437,6 +441,7 @@ export class MatchView {
     this.refSignal(e);
     if (e.type === 'goal') this.zoom = 1;
     this.effets.onEvent(e);
+    this.lumiere.spectacle.onEvent(e);
     if (e.type === 'shot' && e.speed > 22) this.shake = Math.max(this.shake, 0.12);
     if (e.type === 'hit' && e.force > 5) this.shake = Math.max(this.shake, Math.min(0.3, e.force * 0.03));
   }
@@ -1046,8 +1051,57 @@ export class MatchView {
     const gx = r.side * GOAL_X;
     this.camera.position.set(gx - r.side * 11, 4.2, 9.5);
     this.camera.lookAt(lerp(gx, px, 0.45), 0.9, py * 0.5);
+    const sp = this.lumiere.spectacle;
+    sp.ligne(px);
+    sp.update(dt, { bas: true });
+    // Netteté sur le palet, avec un léger retard, comme un cadreur qui suit l'action.
+    const d = this.camera.position.distanceTo(this.puck.position);
+    r.net = r.net == null ? d : r.net + (d - r.net) * Math.min(1, dt * 6);
     this.etiqueter();
+    this.lumiere.flou = { net: r.net, memoire: dt > 0 ? Math.exp(-dt / 0.022) : 0 };
     this.lumiere.dessiner(this.camera);
+    this.lumiere.flou = null;
+  }
+
+  // ---------------------------------------------------------------- entrée des équipes à la finale (avenant O3)
+
+  /** Lance l'entrée des équipes ; faux s'il n'y en a pas (autre salle, qualité basse). Le match attend dans `main.js`. */
+  startEntree() {
+    if (!this.lumiere.spectacle.commencerEntree()) return false;
+    this.entreeGest = this.state.players.map(newGest);
+    this.camera.near = 0.5; // plans au ras de la piste
+    this.camera.updateProjectionMatrix();
+    return true;
+  }
+
+  endEntree() {
+    this.lumiere.spectacle.finirEntree();
+    this.camera.near = 4;
+    this.camera.updateProjectionMatrix();
+  }
+
+  get entree() {
+    return !!this.lumiere.spectacle.entree;
+  }
+
+  renderEntree(dt) {
+    const sp = this.lumiere.spectacle;
+    const annonce = sp.avancerEntree(dt);
+    if (annonce >= 0) {
+      this.crowd.cheer(annonce === 1 ? 'away' : annonce === 0 ? 'home' : 'all', 4, 1);
+      this.onEntree?.(annonce);
+    }
+    const js = sp.entree.joueurs;
+    const centre = { x: 0, y: 0, z: 0, carrier: -1, lastTeam: -1 };
+    this.drawPlayers({ teams: this.state.teams, players: js, phase: 'faceoff' }, js, js, centre, 0, 0, 1, dt, this.entreeGest, new Map());
+    this.puck.position.set(0, 0.02, 0);
+    for (const ref of this.referees) poseFigure(ref.fig, { ...ref.pos, vx: 0, dt, armUp: false });
+    const net = sp.cadrer(this.camera);
+    sp.update(dt, { bas: true });
+    this.lumiere.flou = { net, memoire: 0 };
+    this.lumiere.dessiner(this.camera);
+    this.lumiere.flou = null;
+    if (sp.entree.fini) this.endEntree();
   }
 
   render(alpha, dt) {
@@ -1056,6 +1110,7 @@ export class MatchView {
     this.crowd.update(dt, this.time);
     if (this.review) return this.renderReview(dt);
     if (this.replay) return this.renderReplay(dt);
+    if (this.entree) return this.renderEntree(dt);
     const k = s.puck;
     this.shown = s.players;
     const humanSel = this.marks ?? new Map(s.humans.map((h, i) => [h.selected, RING[h.seat ?? i]]));
@@ -1141,6 +1196,7 @@ export class MatchView {
     }
     this.effets.update(dt, this.puck);
     if (dt > 0) this.lumiere.piste.rouler(s.players);
+    this.lumiere.spectacle.update(dt, { jeu: s.phase === 'play' || s.phase === 'faceoff' });
 
     // Caméra de retransmission : elle suit le palet en travelling, côté table de marque.
     // Le point visé reste proche de l'aplomb de la caméra : la piste est toujours vue de face, jamais en biais.
