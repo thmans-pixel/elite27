@@ -45,8 +45,8 @@ direction, ou dans l'axe, le tir part vers le coin que le gardien couvre le moin
 les virages : pour tourner court, déraper. La manette vibre sur un tir, une charge et un but (réglage « Vibration »).
 
 Les touches sont repérées par leur position : sur un clavier QWERTY, Z Q S D devient W A S D.
-Seul, le joueur 1 peut aussi se déplacer avec les flèches. La première manette pilote le joueur 1, la
-seconde le joueur 2.
+Seul, le joueur 1 peut aussi se déplacer avec les flèches. À deux, chacun appuie sur un bouton de sa
+manette au menu : la première va au joueur 1, la suivante au joueur 2 ; le menu affiche l'attribution.
 
 ## Modèle 3D des patineurs
 

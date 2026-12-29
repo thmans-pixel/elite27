@@ -398,6 +398,7 @@ function frame(now) {
       $('pause').hidden = !paused;
     }
   }
+  if (paused && !net) state.humans.forEach((_, i) => input.read(i)); // le match arrêté ne lit plus les manettes : Start doit pouvoir le reprendre
   if (input.tactile) {
     // Commandes au doigt : seulement pour celui qui dirige un patineur, pendant le match.
     const moi = net ? state.humans.find((h) => h.seat === enligne.siege) : state.humans[0];
@@ -503,15 +504,35 @@ function restart(auto) {
   location.search = q.toString();
 }
 
-// Manettes vues par le navigateur : il ne les annonce qu'après un premier appui sur un de leurs boutons.
+// Manettes : chacune va à un joueur au premier appui sur un de ses boutons (`attribuer`, input.js). « Rejouer »
+// recharge la page : les places sont gardées pour que chacun retrouve sa manette ; un retour au menu les remet à zéro.
+try {
+  const m = params.has('go') && JSON.parse(sessionStorage.getItem('elite27-manettes'));
+  if (Array.isArray(m) && m.length === 2) input.places = m;
+} catch {
+  // Stockage indisponible : il suffira d'appuyer sur un bouton.
+}
+setInterval(() => {
+  if (!state) input.solo = settings.humans !== '2'; // au menu ; ensuite, `start` le règle d'après le match
+  if (!input.attribuer(performance.now())) return;
+  try {
+    sessionStorage.setItem('elite27-manettes', JSON.stringify(input.places));
+  } catch {
+    // Stockage indisponible : même remarque.
+  }
+  showPads();
+}, 30);
+
 function showPads() {
   if ($('menu').hidden) return;
-  const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((p) => p && p.connected);
+  const n = settings.humans === '2' ? 2 : 1;
+  const nom = (i) => {
+    const p = input.manette(i);
+    return p ? `${p.id.slice(0, 40)}${p.mapping === 'standard' ? '' : ' (disposition non standard : les boutons peuvent être décalés)'}` : 'clavier (pour une manette, appuie sur un de ses boutons)';
+  };
   $('padInfo').textContent = !navigator.getGamepads
     ? 'Manette : ce navigateur ne les prend pas en charge.'
-    : pads.length
-      ? `Manette détectée : ${pads.map((p, i) => `joueur ${p.index + 1} — ${p.id.slice(0, 40)}${p.mapping === 'standard' ? '' : ' (disposition non standard : les boutons peuvent être décalés)'}`).join(' · ')}`
-      : 'Manette : aucune détectée. Branche-la puis appuie sur un de ses boutons, cette page étant au premier plan.';
+    : Array.from({ length: n }, (_, i) => `Joueur ${i + 1} : ${nom(i)}`).join(' · ');
 }
 setInterval(showPads, 500);
 window.addEventListener('gamepadconnected', showPads);

@@ -143,6 +143,8 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   (`repondre`, `bilanFormation`) ; `hooks.formation` côté navigateur, `main.js` retient les instantanés pendant la
   réponse (25 s au plus, `retenus`) puis rattrape le direct. Ni discussion, ni pseudo, ni liste des parties, ni texte libre : ne pas en ajouter
   sans cahier des charges.
+- Manettes : `Input.attribuer` (input.js, appelé toutes les 30 ms par `main.js`) donne chaque manette à un joueur au
+  premier bouton relâché ; lire une manette par `input.manette(joueur)`, jamais par l'emplacement du navigateur.
 - Nom du porteur : `etiqueter` (view.js) écrit dans `#noms`, en bas de l'écran, le nom du porteur du palet, à défaut
   celui du joueur dirigé depuis cet écran (`view.seat`, `view.moi`) ; `view.noms` (pause) l'affiche ou le masque.
 - Jeu simple (mode mobile) : `cfg.simple` ; `simplifier` (match.js) donne aux trois boutons leur double rôle,
