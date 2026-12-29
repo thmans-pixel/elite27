@@ -9,6 +9,7 @@ import { GOAL_X, boardInfo } from '../sim/geometry.js';
 import { ENGAGEMENT } from '../sim/rules.js';
 import { Crowd } from './crowd.js';
 import { Effets } from './effets.js';
+import { Lumiere } from './lumiere.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // Garde des poteaux (livraison Blender du 16 novembre 2026) : origine du gardien dans le repère de la cage.
@@ -52,11 +53,14 @@ const fondu = (t, d, entree = 0.06, sortie = 0.12) => Math.max(0, Math.min(1, t 
 /** Réglages de qualité : finesse de l'image, ombres, part du public affichée et animée. */
 export const QUALITY = {
   // env : reflets de la salle (avenant L1) ; effets : traînée, gerbe, flashs.
-  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true },
-  moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true, env: 1, effets: true },
+  // hdr : chaîne d'image et ambiance de la salle (avenant O1) ; halo : finesse du halo (0 : aucun) ;
+  // projos : quatre projecteurs, chacun avec ses ombres.
+  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true },
+  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5 },
+  moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true, env: 1, effets: true, hdr: true },
   basse: { ratio: 1, shadow: 0, crowd: 0.35, animated: false, env: 0, effets: false },
 };
-export const QUALITY_ORDER = ['haute', 'moyenne', 'basse'];
+export const QUALITY_ORDER = ['ultra', 'haute', 'moyenne', 'basse'];
 
 // Ralenti du but : durée d'action gardée en mémoire, vitesse de relecture.
 const REPLAY_T = 3;
@@ -134,6 +138,7 @@ export class MatchView {
     const fill = new THREE.DirectionalLight(0xdfe8ff, 0.35);
     fill.position.set(10, 16, -20);
     this.scene.add(fill);
+    this.fill = fill;
 
     const home = state.cfg.teams[0];
     // Nom écrit sur la balustrade : la salle du club qui reçoit, ou celui de la salle de la finale.
@@ -148,8 +153,11 @@ export class MatchView {
     this.filets = new Filets(this.arena.cages ?? []); // filets qui bougent quand le palet les frappe
     this.salle = !!decor?.salle;
     this.benchT = [0, 0]; // temps pendant lequel chaque banc fête un but
+    const avant = this.scene.children.length;
     this.crowd = new Crowd(this.scene, kits[0].maillot, kits[1].maillot, decor?.public ?? null, decor?.flag ?? null);
+    const tribunes = this.scene.children.slice(avant);
     this.effets = new Effets(this.scene, this.crowd.people);
+    this.lumiere = new Lumiere(this, tribunes);
     this.time = 0;
     this.quality = 'haute';
     // Ralenti : les derniers instants du jeu, pas à pas, et la relecture en cours.
@@ -211,6 +219,7 @@ export class MatchView {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.lumiere?.taille();
     this.camera.aspect = w / h;
     // Sur un écran étroit, on élargit le champ pour garder la largeur de piste visible.
     this.camera.fov = w / h < 1.4 ? 44 : 34;
@@ -270,6 +279,7 @@ export class MatchView {
       m.needsUpdate = true;
     }
     this.effets.setEnabled(q.effets);
+    this.lumiere.regler(q); // en dernier : l'ambiance de la salle remplace les lumières posées plus haut
     this.resize();
   }
 
@@ -406,7 +416,7 @@ export class MatchView {
     if (w > 900) c.setViewOffset(w, h, Math.min(210, w * 0.16), 0, w, h);
     c.updateMatrixWorld();
     this.etiqueter();
-    this.renderer.render(this.scene, c);
+    this.lumiere.dessiner(c);
   }
 
   /** Joueur de piste dessiné le plus près du point cliqué (à moins de 70 pixels), ou -1. */
@@ -1014,7 +1024,7 @@ export class MatchView {
     this.camera.position.set(gx - r.side * 11, 4.2, 9.5);
     this.camera.lookAt(lerp(gx, px, 0.45), 0.9, py * 0.5);
     this.etiqueter();
-    this.renderer.render(this.scene, this.camera);
+    this.lumiere.dessiner(this.camera);
   }
 
   render(alpha, dt) {
@@ -1115,6 +1125,7 @@ export class MatchView {
       if (sp > 2.5) this.effets.skid(p.x, p.y, p.vx, p.vy, dt);
     }
     this.effets.update(dt, this.puck);
+    this.effets.chauffer(this.puck);
 
     // Caméra de retransmission : elle suit le palet en travelling, côté table de marque.
     // Le point visé reste proche de l'aplomb de la caméra : la piste est toujours vue de face, jamais en biais.
@@ -1161,7 +1172,7 @@ export class MatchView {
     this.arena.setScore(s.cfg.teams[0].sigle, s.cfg.teams[1].sigle, s.score, `${mm}:${String(ss).padStart(2, '0')}`, periodLabel(s));
 
     this.etiqueter();
-    this.renderer.render(this.scene, this.camera);
+    this.lumiere.dessiner(this.camera);
   }
 
   /**

@@ -71,6 +71,21 @@ export class Effets {
     return this.seed / 2147483647;
   }
 
+  /** En grande dynamique (avenant O1), flashs et traînée dépassent le blanc de l'écran : ils prennent un halo. */
+  eclat(on) {
+    this.vif = on;
+    this.flashPts.material.color.setScalar(on ? 6 : 1);
+    this.trailPts.material.color.setScalar(on ? 2.5 : 1);
+  }
+
+  /** Le palet frappé fort rougeoie le temps de sa traînée. */
+  chauffer(puck) {
+    const e = 0.5 + (this.vif && this.on ? Math.min(1, this.trailHot / 0.25) * 36 : 0);
+    if (e === this.palet) return;
+    this.palet = e;
+    puck.traverse((o) => o.isMesh && (o.material.emissiveIntensity = e));
+  }
+
   setEnabled(on) {
     this.on = on;
     this.trailPts.visible = this.sparkPts.visible = this.flashPts.visible = on;
