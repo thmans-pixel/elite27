@@ -135,6 +135,10 @@
           ['regard à gauche', { look: { yaw: 0.7, pitch: -0.2 } }],
           ['regard à droite, en patinant', { vx: 6, phase: 1.6, look: { yaw: -0.7, pitch: -0.2 } }],
           ['arrêt, palet', { puck: true }],
+          ['porteur, virage serré d\'un côté', { vx: 6, turn: 4, puck: true, phase: 1.6 }],
+          ['porteur, virage serré de l\'autre', { vx: 6, turn: -4, puck: true, phase: 1.6 }],
+          ['porteur, palet dans les patins', { vx: 3, puck: true, palet: [0.4, 0.15], phase: 1.2 }],
+          ['porteur, palet loin à gauche', { vx: 3, puck: true, palet: [0.7, -0.6], phase: 1.2 }],
         ],
         // Gardien seul, pour contrôler ses transitions (avenant M1).
         gardien: [
@@ -196,7 +200,8 @@
         const s = Math.sin(face);
         const sp = o.vx ?? 0;
         const pose = { x, y, face: face + (o.tourne ?? 0), vx: c * sp, vy: s * sp, dt: 0.1, fallen: o.fallen, charge: o.charge ?? 0, leaving: o.leaving, down: o.down, armUp: o.armUp, turn: o.turn ?? 0, skid: o.skid, check: o.check, back: o.back, dodge: o.dodge ?? 0, look: o.look ?? null, kneel: o.kneel, sit: o.sit, stance: o.stance, save: o.save };
-        if (o.puck) pose.puck = { x: x + c * 0.95 - s * 0.4, y: y + s * 0.95 + c * 0.4 };
+        const [pdx, pdy] = o.palet ?? [0.95, 0.4];
+        if (o.puck) pose.puck = { x: x + c * pdx - s * pdy, y: y + s * pdx + c * pdy };
         if (o.shot != null) pose.shot = o.shot;
         if (o.pass != null) pose.pass = o.pass;
         if (o.poke != null) pose.poke = { x: x + c * 1.5 - s * 0.3, y: y + s * 1.5 + c * 0.3, k: o.poke };
@@ -242,7 +247,8 @@
         cam.position.set(c[0], c[1], c[2]);
         cam.lookAt(c[3], c[4], c[5]);
       }
-      window.__poses = { figs, poseFigure }; // pour les mesures automatiques
+      window.__poses = { figs, poseFigure };
+      window.__clips = model?.clips ?? {}; // pour les mesures automatiques
       let n = 0;
       function frame() {
         // Le patinage est figé à mi-foulée : dt nul après quelques images de mise en place.

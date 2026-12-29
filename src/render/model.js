@@ -281,9 +281,11 @@ export function stickRig(top, heel, tip, BLADE = 1, centre = true) {
    */
   function place(mesh, topP, heelP, len) {
     A.subVectors(heelP, topP).normalize();
-    B.set(A.x, 0, A.z);
-    if (B.lengthSq() < 1e-6) B.set(1, 0, 0);
-    B.addScaledVector(A, -B.dot(A)).normalize();
+    // Le côté de la palette se repère sur la verticale, et non sur le cap du manche : quand la crosse se lève et
+    // passe par l'horizontale (fin d'un tir), elle ne se retourne plus d'un demi-tour sur elle-même.
+    B.set(0, 1, 0).addScaledVector(A, -A.y);
+    if (B.lengthSq() < 1e-4) B.set(A.y > 0 ? -1 : 1, 0, 0).addScaledVector(A, -(A.y > 0 ? -A.x : A.x));
+    B.normalize();
     C.crossVectors(A, B);
     const sa = len / shaft;
     // Vecteur talon → pointe une fois la crosse posée.
