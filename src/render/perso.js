@@ -592,7 +592,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
           bS.divideScalar(l);
           const t = Math.min(l, Math.max(0, bT.subVectors(A.ha, st.top).dot(bS)));
           bPt.copy(st.top).addScaledVector(bS, t);
-          serre = bPt.distanceTo(A.ha) < 0.08;
+          serre = bPt.distanceTo(A.ha) < 0.2; // le poignet est déjà reculé d'une demi-main (figures.js)
           for (let k = 0; serre && k < 3; k++) {
             // La main tourne pour que le manche passe dans la paume ; le poignet ne se casse pas (60 degrés au plus).
             bT.copy(pr.axe).applyQuaternion(qMain);
@@ -633,9 +633,17 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
           cm.copy(mesh.parent.matrixWorld).invert().multiply(prop.matrixWorld).multiply(gardien ? G_CROSSE : P_CROSSE);
           cm.decompose(cp, cq, cs);
           st.mesh.matrix.decompose(sp, sq, ss);
-          st.mesh.matrix.compose(sp.lerp(cp, an.w), sq.slerp(cq, an.w), ss.lerp(cs, an.w));
+          // La crosse calculée et celle du geste sont parfois à un demi-tour l'une de l'autre (fin d'un tir) : le plus
+          // court chemin change alors de côté d'une image à l'autre. Le côté choisi est gardé tant que le geste dure.
+          const d = sq.dot(cq);
+          let sg = d >= 0 ? 1 : -1;
+          if (Math.abs(d) < 0.35 && I.sg) sg = I.sg;
+          I.sg = sg;
+          const w = an.w * sg;
+          sq.set(sq.x * (1 - an.w) + cq.x * w, sq.y * (1 - an.w) + cq.y * w, sq.z * (1 - an.w) + cq.z * w, sq.w * (1 - an.w) + cq.w * w).normalize();
+          st.mesh.matrix.compose(sp.lerp(cp, an.w), sq, ss.lerp(cs, an.w));
         }
-      }
+      } else I.sg = 0;
       if (u.look && (u.look.yaw || u.look.pitch || u.look.roll)) regarder(u.look);
       inertie(u, an);
     }
@@ -644,7 +652,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
      * l'écart entre la pose affichée à l'image précédente et la nouvelle pose est gardé, puis résorbé en douceur :
      * plus de coupe, et plus de détour par la pose calculée entre deux gestes. `u.saut` le demande aussi.
      */
-    const I = { nom: null, t: 9, T: 0.2, pret: false, hanche: new THREE.Vector3(), hanche0: new THREE.Vector3(), cp: new THREE.Vector3(), cq: new THREE.Quaternion(), cp0: new THREE.Vector3(), cq0: new THREE.Quaternion(), crosse: false };
+    const I = { nom: null, w: 0, t: 9, T: 0.2, pret: false, hanche: new THREE.Vector3(), hanche0: new THREE.Vector3(), cp: new THREE.Vector3(), cq: new THREE.Quaternion(), cp0: new THREE.Vector3(), cq0: new THREE.Quaternion(), crosse: false };
     const inOs = Object.keys(os).map((nom) => ({ b: os[nom], ecart: new THREE.Quaternion(), avant: new THREE.Quaternion() }));
     const inQ = new THREE.Quaternion(), inP = new THREE.Vector3(), inS = new THREE.Vector3(), ID = new THREE.Quaternion();
     const VIFS = /^(G_Mitaine|G_Bouclier|G_Extension|G_Papillon_Descente|Tir_|Passe|Vol_|Charge)/;
@@ -655,7 +663,8 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       if (st) st.matrix.decompose(inP, inQ, inS);
       if (u.first || !I.pret) {
         I.t = 9;
-      } else if (nom !== I.nom || u.saut) {
+      } else if (nom !== I.nom || u.saut || Math.abs((an ? an.w : 0) - I.w) > 0.3) {
+        // (le poids d'un geste qui bondit d'une image à l'autre est un saut comme un autre)
         for (const o of inOs) o.ecart.copy(o.avant).multiply(ID.copy(o.b.quaternion).invert());
         ID.identity();
         I.hanche.copy(I.hanche0).sub(os.Hips.position);
@@ -670,6 +679,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         I.T = nom && VIFS.test(nom) ? 0.1 : 0.22;
       }
       I.nom = nom;
+      I.w = an ? an.w : 0;
       I.pret = true;
       u.saut = false;
       if (I.t < I.T) {

@@ -41,3 +41,10 @@
 - Fichiers : src/render/view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
 - Piège : la logique fige `p.save` aux arrêts de jeu ; tout geste calé dessus se fige aussi (d'où l'horloge `ge.arr`).
 - Prochaine étape : étape 2, cycles de patinage (deux couches dans `drive`).
+
+## 2026-12-29 — nuage — Diagnostic de Thibault : coude gauche, frappe, sauts de la crosse
+- Fait : main du haut placée sous contraintes (coude 75° au moins, plus de bras replié), prise du manche réellement active, frappe choisie une fois, crosse qui ne se retourne plus en fin de tir, fondu de la crosse stable, quatre poses de porteur ajoutées à la planche des mouvements.
+- État : partiel — 168 tests, simulation identique à main ; mesuré sur un match à 60 images/s en temps virtuel (coude du porteur 27° → 80°, pire saut de crosse 167° → 49°) ; pas vu en mouvement réel.
+- Fichiers : src/render/figures.js, perso.js, view.js, model.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : pour mesurer un match image par image dans le nuage, horloge virtuelle de Playwright (`page.clock.install()` avant le chargement, `pauseAt`, puis `runFor(1000/60)`) ; en temps réel on n'a que 8 images/s.
+- Prochaine étape : étape 2 de M2 (cycles de patinage et croisés), puis étape 3.

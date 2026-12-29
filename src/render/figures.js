@@ -774,6 +774,7 @@ export function poseFigure(fig, s) {
     st.tip.lerp(_want, s.shot != null || s.poke || F ? k(40) : k(18));
 
     // La main du haut se place pour que le manche, de longueur fixe, arrive à la palette.
+    let tenue = false;
     const top = u.goalie ? armR : armL;
     if (u.goalie) {
       // La main du bouclier tient la crosse devant les jambières, jamais au travers ; elle avance quand le
@@ -788,27 +789,69 @@ export function poseFigure(fig, s) {
       const zc = (_pelvis.z + (armL.sh.z + armR.sh.z) / 2) / 2;
       _t.set(_pelvis.x + 0.2 + 0.1 * Math.sin(u.lean), _pelvis.y + 0.1 + 0.25 * charge, zc - 0.08);
       if (kneel > 0.01) _t.lerp(_t2.set(0.5, 0.26, -0.35), ease(kneel)); // à genou : elle descend avec le corps, sans saut
-      // Le manche a une longueur fixe : quand le joueur se baisse, la main ne recule pas à travers le corps. Sans
-      // palet, c'est la palette qui s'éloigne ; avec le palet, la main monte devant le buste.
-      const libre = !s.puck && s.shot == null && s.pass == null && !F && !(charge > 0) && kneel < 0.01 && fall < 0.3 && cw < 0.3;
-      const hx = st.tip.x - _t.x;
-      const hz = st.tip.z - _t.z;
-      const hd = Math.hypot(hx, hz) || 1e-4;
-      const dy = _t.y - st.tip.y;
-      if (hd * hd + dy * dy < st.len * st.len) {
-        if (libre && dy < st.len) {
-          const h = Math.sqrt(st.len * st.len - dy * dy);
-          st.tip.x = _t.x + (hx / hd) * h;
-          st.tip.z = _t.z + (hz / hd) * h;
-        } else if (hd < st.len) _t.y = Math.min(top.sh.y - 0.12, st.tip.y + Math.sqrt(st.len * st.len - hd * hd));
-      }
+      tenue = true;
     }
-    _h.subVectors(_t, st.tip).normalize();
-    st.top.copy(st.tip).addScaledVector(_h, st.len);
-    // Elle ne peut pas s'éloigner de l'épaule de plus que la longueur du bras.
-    _t.subVectors(st.top, top.sh);
-    const reach = (D.arm + D.fore) * 0.97;
-    if (_t.length() > reach) st.top.copy(top.sh).addScaledVector(_t.normalize(), reach);
+    if (tenue) {
+      // Le manche a une longueur fixe. La main du haut cherche, à cette distance de la palette, la place la plus
+      // proche de la hanche qui laisse le bras vivre : coude plié de 65° au moins (jamais replié sur lui-même), main
+      // sous l'épaule, hors du buste et devant lui. Si aucune place ne convient (palet dans les patins), c'est la
+      // palette qui s'écarte : la main ne remonte plus dans l'épaule.
+      const reach = (D.arm + D.fore) * 0.95;
+      const dMin = Math.sqrt(D.arm * D.arm + D.fore * D.fore - 2 * D.arm * D.fore * Math.cos(1.13)) + 0.09;
+      const mx = (armL.sh.x + armR.sh.x) / 2;
+      const my = (armL.sh.y + armR.sh.y) / 2;
+      const mz = (armL.sh.z + armR.sh.z) / 2;
+      const auSol = st.tip.y < 0.2;
+      _h.subVectors(_t, st.tip).normalize();
+      _t.copy(st.tip).addScaledVector(_h, st.len);
+      for (let it = 0; it < 8; it++) {
+        // hauteur : sous l'épaule, au-dessus du haut des cuisses
+        if (!(charge > 0) && s.shot == null) _t.y = Math.max(_pelvis.y - 0.12, Math.min(top.sh.y - 0.1, _t.y));
+        // buste : un cylindre du bassin au milieu des épaules
+        const ky = clamp((_t.y - _pelvis.y) / Math.max(0.1, my - _pelvis.y), 0, 1);
+        const qx = _pelvis.x + (mx - _pelvis.x) * ky;
+        const qz = _pelvis.z + (mz - _pelvis.z) * ky;
+        if (_t.x < qx + 0.06) _t.x = qx + 0.06; // jamais derrière le buste
+        const bx = _t.x - qx;
+        const bz = _t.z - qz;
+        const bd = Math.hypot(bx, bz);
+        if (bd < 0.2) {
+          _t.x = qx + (bd > 1e-3 ? bx / bd : 1) * 0.2;
+          _t.z = qz + (bd > 1e-3 ? bz / bd : 0) * 0.2;
+        }
+        // épaule : ni trop près (coude replié), ni trop loin (bras tendu à bloc)
+        _t2.subVectors(_t, top.sh);
+        const r = _t2.length() || 1e-3;
+        if (r < dMin) _t.copy(top.sh).addScaledVector(_t2, dMin / r);
+        else if (r > reach) _t.copy(top.sh).addScaledVector(_t2, reach / r);
+        if (it === 7) break;
+        // retour à la bonne distance de la palette
+        _h.subVectors(_t, st.tip);
+        const l = _h.length() || 1e-3;
+        _t.copy(st.tip).addScaledVector(_h, st.len / l);
+      }
+      // La main du haut a de l'inertie : quand une contrainte entre ou sort d'un coup (fin d'un tir, palet repris),
+      // elle rejoint sa place en un dixième de seconde au lieu de sauter.
+      if (u.topS && !u.first && dt > 0 && dt <= 0.05) _t.copy(u.topS.lerp(_t, k(26)));
+      else (u.topS ??= V()).copy(_t);
+      // La palette se replace au bout du manche (elle ne bouge que si la main n'a pas trouvé sa place).
+      _h.subVectors(st.tip, _t);
+      if (auSol && Math.abs(_t.y - st.tip.y) < st.len) {
+        const hd = Math.hypot(_h.x, _h.z) || 1e-3;
+        const h = Math.sqrt(st.len * st.len - (_t.y - st.tip.y) * (_t.y - st.tip.y));
+        st.tip.x = _t.x + (_h.x / hd) * h;
+        st.tip.z = _t.z + (_h.z / hd) * h;
+      } else st.tip.copy(_t).addScaledVector(_h.normalize(), st.len);
+      st.top.copy(_t);
+    } else {
+      _h.subVectors(_t, st.tip).normalize();
+      st.top.copy(st.tip).addScaledVector(_h, st.len);
+      // Elle ne peut pas s'éloigner de l'épaule de plus que la longueur du bras.
+      _t.subVectors(st.top, top.sh);
+      const reach = (D.arm + D.fore) * 0.97;
+      if (_t.length() > reach) st.top.copy(top.sh).addScaledVector(_t.normalize(), reach);
+      (u.topS ??= V()).copy(st.top);
+    }
     _h.subVectors(st.tip, st.top).normalize();
     st.heel.copy(st.top).addScaledVector(_h, st.len);
     if (st.heel.y < 0.03) st.heel.y = 0.03;

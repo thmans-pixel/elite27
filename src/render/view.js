@@ -449,7 +449,10 @@ export class MatchView {
       const g = players.find((q) => q.goalie && q.team === e.call.team && q.status === 'rink');
       if (g) gest[g.id].gel = { t: 0 };
     }
-    if (e.type === 'shot' || e.type === 'michigan') gest[e.by].shot = SHOT_T;
+    if (e.type === 'shot' || e.type === 'michigan') {
+      gest[e.by].shot = SHOT_T;
+      gest[e.by].tir = false;
+    }
     else if (e.type === 'fake') gest[e.by].pass = PASS_T;
     else if (e.type === 'pass' && e.from != null) gest[e.from].pass = PASS_T;
     else if (e.type === 'poke') Object.assign(gest[e.by], { poke: POKE_T, px: e.x, py: e.y });
@@ -775,17 +778,31 @@ export class MatchView {
     // où le palet part.
     if (p.charge > 0.05) {
       ge.armed = p.charge > 0.3;
+      ge.armedT = 0;
+      ge.tir = false;
+      ge.vuArme = 0.15;
       return { name: 'Tir_Frappe_Arme', t: Math.min(1, p.charge) * D.Tir_Frappe_Arme, w: Math.min(1, p.charge * 5), full: false };
     }
     if (ge.shot > 0) {
-      if (ge.shot > SHOT_T - 0.05) ge.frappe = ge.armed;
+      // La frappe ou le tir du poignet se choisit une fois, à la première image du tir : relu aux images suivantes,
+      // l'armé déjà effacé changeait la frappe en tir du poignet au bout d'une image.
+      if (!ge.tir) {
+        ge.tir = true;
+        ge.frappe = ge.armed;
+        ge.direct = ge.armed || ge.vuArme > 0;
+      }
       ge.armed = false;
       const done = SHOT_T - ge.shot;
       const name = ge.frappe ? 'Tir_Frappe' : 'Tir_Poignet';
       const t0 = ge.frappe ? 0 : 0.2;
-      return { name, t: Math.min(D[name], t0 + done), w: fondu(done, SHOT_T, 0.04, 0.2), full: false };
+      // Après un armé, même court, le tir entre à plein poids : il ne repasse pas par la pose calculée, c'est le
+      // fondu de geste à geste (M1) qui fait le passage.
+      return { name, t: Math.min(D[name], t0 + done), w: fondu(done, SHOT_T, ge.direct ? 1e-3 : 0.04, 0.2), full: false };
     }
-    ge.armed = false;
+    ge.tir = false;
+    if (ge.vuArme > 0) ge.vuArme -= dt;
+    // L'armé reste en mémoire un court instant : le tir part parfois une image après la fin de la charge.
+    if (ge.armed && (ge.armedT = (ge.armedT ?? 0) + dt) > 0.15) ge.armed = false;
     if (ge.pass > 0) return { name: 'Passe', t: 0.12 + (1 - ge.pass / PASS_T) * (D.Passe - 0.12), w: fondu(PASS_T - ge.pass, PASS_T, 0.03, 0.1), full: false };
     if (ge.poke > 0) return { name: 'Vol_Palet', t: (1 - ge.poke / POKE_T) * D.Vol_Palet, w: fondu(POKE_T - ge.poke, POKE_T, 0.04, 0.1), full: false };
     return null;

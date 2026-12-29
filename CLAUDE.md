@@ -46,7 +46,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   la nouvelle quand le geste change de nom (ou sur `u.saut`), et le résorbe en 0,1 à 0,22 s ; `drive` remet tous les os
   au repos avant de poser quoi que ce soit. Buste vivant, dérapage en deux temps (`skidFeet`) et suivi des patins
   (`L.suivi`) dans `poseFigure`. Bras (perso.js) : `bras` garde le pli du coude dans le plan épaule-coude-main, la main
-  serre le manche d'après les attaches `Prop_Main*` (`PRISE`) ; la main du haut reste devant le buste (figures.js). Contrôle : `tools/poses.html?seq=transition&de=N&vers=N` (`&planche=gardien`,
+  serre le manche d'après les attaches `Prop_Main*` (`PRISE`) ; la main du haut (figures.js, `tenue`) cherche sa place à la
+  longueur du manche, coude plié de 65° au moins, sous l'épaule, hors du buste, avec de l'inertie (`u.topS`) : ne pas la
+  replacer sans ces limites. Contrôle : `tools/poses.html?seq=transition&de=N&vers=N` (`&planche=gardien`,
   `&inertie=0`) ; `window.__poses` y sert aux mesures.
 - Patinage : `moveSkaters` (physics.js) lit `p.ctl` (mx, my, skid, dodge, check, back). Le joueur roule dans
   l'axe de `p.face` ; ne pas réintroduire de glisse dans toutes les directions.
