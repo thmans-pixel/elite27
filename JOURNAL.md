@@ -48,3 +48,18 @@
 - Fichiers : src/render/figures.js, perso.js, view.js, model.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
 - Piège : pour mesurer un match image par image dans le nuage, horloge virtuelle de Playwright (`page.clock.install()` avant le chargement, `pauseAt`, puis `runFor(1000/60)`) ; en temps réel on n'a que 8 images/s.
 - Prochaine étape : étape 2 de M2 (cycles de patinage et croisés), puis étape 3.
+
+## 2026-12-29 — nuage — Avenant M2, étape 2 : cycles de patinage et croisés
+- Fait : couche de base dans `drive` (cycles `Patinage_Cycle`, `Sprint_Cycle`, `Croise_*`, `Patinage_Arriere_Cycle` calés sur la foulée) sous le geste du haut du corps ; bras du porteur calculés sur les épaules du cycle ; foulée à la longueur de chaque cycle ; crosse reposée sur la piste ; fondus qui gardent leur côté.
+- État : partiel — 168 tests, simulation identique à main ; mesuré sur un match en temps virtuel (ripage médian 1,14 → 0,72 m/s, pire saut de crosse 29°) ; pas vu en mouvement réel, images par seconde non comparées.
+- Fichiers : src/render/perso.js, figures.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : dans les cycles M2 livrés, la crosse passe 10 cm sous la piste (bassin plus bas, `Prop_MainGauche` non animé) ; une capture de côté trompe (la crosse est plus près de la caméra), mesurer le point le plus bas du maillage.
+- Prochaine étape : étape 3 de M2 (départ, freinages, pivots, demi-tour), après jugement de Thibault en match.
+
+## 2026-12-29 — nuage — Avenant M2, étape 3 : départ, freinages, pivots
+- Fait : `gesteDeBase` (figures.js) choisit `Depart`, `Freinage_*` (deux côtés), `Pivot_*`, `Demi_Tour` et les joue dans la couche de base ; orientation du bassin retirée des gestes (`sansLacet`) ; `&ms=` sur la planche des transitions.
+- État : partiel — 168 tests, simulation identique à main ; mesuré sur un match en temps virtuel (aucun saut de crosse au-delà de 28°) ; sortie de freinage et demi-tour jamais déclenchés sur ce match, pas vu en mouvement réel.
+- Fichiers : src/render/figures.js, perso.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : le côté du dérapage (`u.skidSide`) n'est connu qu'une image après `p.skid` ; l'ordinateur change `p.back` deux fois en un quart de seconde.
+- Prochaine étape : jugement de Thibault en match ; points 8 et 12 du diagnostic (départ trop vif, toupie à l'arrêt) relèvent de M3 ; roue libre, dos, vie à l'arrêt : avenant à écrire.
+

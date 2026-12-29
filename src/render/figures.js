@@ -375,6 +375,86 @@ function refSignal(u, s, toLocal, armL, armR) {
 }
 
 /**
+ * Départ, freinages, pivots et demi-tour enregistrés (avenant M2, étape 3) : choisit le geste que `drive` joue dans la
+ * couche de base, à la place des cycles, et le range dans `u.base` (`geste`, `gt`, `gw`). Le haut du corps d'un tir ou
+ * d'une passe se pose par-dessus, et tout geste s'interrompt par un fondu. L'orientation que ces gestes font porter
+ * au bassin est retirée par `drive` : c'est le match (ou le corps mis en travers par `poseFigure`) qui tourne le joueur.
+ */
+function gesteDeBase(u, s, speed, dt, empeche) {
+  const B = u.base;
+  const D = u.model.durees;
+  const G = (u.geste ??= { nom: null, t: 0, boucle: false, skid: false, back: false, face: s.face, tourne: 0, lent: 0 });
+  const lance = (nom, t = 0, boucle = false) => {
+    if (!D[nom]) return;
+    G.nom = nom;
+    G.t = t;
+    G.boucle = boucle;
+  };
+  const pas = dt > 0 && dt <= 0.05 && !u.first;
+  if (pas) {
+    // Le côté du dérapage n'est connu qu'à l'image suivante (`skidSide`) : le freinage attend de le savoir.
+    const skid = !!s.skid && (G.skid || !!u.skidSide || speed <= 0.3);
+    const back = !!s.back;
+    // Le corps se met à droite (`skidSide` positif) ou à gauche de la course : les gestes `_D` sont ceux de droite.
+    const cote = (u.skidSide ?? 0) > 0 ? '_D' : '';
+    if (skid && !G.skid) {
+      G.cote = cote;
+      G.tourne = 0;
+      lance(`Freinage_Entree${cote}`);
+    } else if (!skid && G.skid) {
+      // La course s'est inversée pendant le freinage : la relance du demi-tour (sa seconde moitié) ; sinon la sortie.
+      // La sortie finit debout, à l'arrêt : un joueur qui a seulement ralenti reprend directement sa foulée.
+      if (Math.abs(G.tourne) > 1.8 && D.Demi_Tour) lance('Demi_Tour', D.Demi_Tour * 0.48);
+      else if (speed < 2.2) lance(`Freinage_Sortie${G.cote ?? ''}`);
+      else G.nom = null;
+    } else if (back !== G.back && speed > 1 && !skid) {
+      // Pivot : seulement si le corps doit vraiment se retourner (il roule vers l'avant et va reculer, ou l'inverse).
+      const avance = Math.cos(Math.atan2(s.vy, s.vx) - s.face);
+      // (un pivot en cours va à son terme : l'ordinateur change parfois d'avis deux fois en un quart de seconde)
+      if (!/^Pivot/.test(G.nom ?? '') && (back ? avance > 0.3 : avance < -0.3)) lance(back ? 'Pivot_Avant_Arriere' : 'Pivot_Arriere_Avant');
+    } else if (!skid && !back && !G.nom && G.lent > 0.25 && speed > 0.9 && (u.acc ?? 0) > 1.2) {
+      // Départ : le joueur était presque arrêté depuis un quart de seconde et accélère franchement.
+      lance('Depart');
+    }
+    if (skid) G.tourne += Math.atan2(Math.sin(s.face - G.face), Math.cos(s.face - G.face));
+    G.lent = speed < 0.9 ? Math.min(0.5, G.lent + dt) : Math.max(0, G.lent - dt * 1.5);
+    G.skid = skid;
+    G.back = back;
+    if (G.nom) {
+      G.t += dt;
+      const T = D[G.nom];
+      if (G.t >= T) {
+        if (G.boucle) G.t %= T;
+        else if (/^Freinage_Entree/.test(G.nom)) lance(`Freinage_Tenue${G.cote ?? ''}`, G.t - T, true);
+        else {
+          // Le départ, les pivots et le demi-tour finissent sur l'image 0 d'un cycle : la foulée y est recalée.
+          if (!/^Freinage/.test(G.nom)) u.phase = Math.PI / 2;
+          G.nom = null;
+        }
+      }
+      // Changement d'avis : un départ coupé par un freinage ou un arrêt, un freinage qui n'en est plus un.
+      if (G.nom === 'Depart' && speed < 0.5) G.nom = null;
+      if (G.nom && /^Freinage_(Entree|Tenue)/.test(G.nom) && !skid) G.nom = null;
+    }
+  }
+  else if (!(dt > 0 && dt <= 0.05)) {
+    // Mise en place (planche de contrôle, première image) : l'état est pris tel quel, sans geste.
+    G.skid = !!s.skid;
+    G.back = !!s.back;
+    G.lent = speed < 0.9 ? 1 : 0;
+  }
+  G.face = s.face;
+  if (empeche) G.nom = null;
+  if (G.nom) {
+    B.geste = G.nom;
+    B.gt = Math.min(G.t, D[G.nom]);
+  }
+  const veut = G.nom ? 1 : 0;
+  B.gw = u.first ? veut : (B.gw ?? 0) + (veut - (B.gw ?? 0)) * Math.min(1, dt * (veut ? 9 : 10));
+  if (B.gw < 0.002) B.geste = null;
+}
+
+/**
  * Anime une figurine. s : { x, y, face, vx, vy, dt, fallen, charge, down, armUp, ring,
  *   puck: {x, y} si elle porte le palet (position sur la piste),
  *   shot / pass : avancement du geste de 0 à 1, poke : { x, y, k } pointe de crosse visée et avancement,
@@ -415,7 +495,16 @@ export function poseFigure(fig, s) {
   const lat = (-s.vx * sf + s.vy * cf) / scale;
   const toLocal = (wx, wy, out) => out.set(((wx - s.x) * cf + (wy - s.y) * sf) / scale, 0, (-(wx - s.x) * sf + (wy - s.y) * cf) / scale);
 
-  u.phase += speed * dt * 1.25;
+  // Un tour de foulée vaut 5 m ; avec les cycles enregistrés (avenant M2), la distance pour laquelle chaque cycle a été
+  // animé (sprint 5,25 m, croisé 4,5 m, arrière 4 m) : c'est ce qui empêche les patins de riper.
+  let tour = 5.03;
+  if (u.base && u.base.w > 0.001 && u.model?.cycles) {
+    const B = u.base;
+    const cr = Math.min(1, Math.abs(B.cross));
+    const L = (1 - B.back) * ((1 - cr) * (5 + 0.25 * B.sprint) + cr * 4.5) + B.back * 4;
+    tour += (L - tour) * B.w;
+  }
+  u.phase += (speed * dt * 2 * Math.PI) / tour;
   const stride = Math.min(1, speed / 5) * (u.referee ? 0.45 : 1) * (1 - (u.skid ?? 0)); // l'arbitre patine sans forcer ; en dérapage, plus de foulée
   const charge = s.charge ?? 0;
   // Animation enregistrée : on en tire la hauteur du bassin, l'inclinaison du buste, les pieds et les mains.
@@ -950,6 +1039,23 @@ export function poseFigure(fig, s) {
   if (!u.goalie && !C && fall < 0.05 && Math.abs(u.roll) > 0.03) u.look = { yaw: u.look?.yaw ?? 0, pitch: u.look?.pitch ?? 0, roll: -u.roll * 0.55 };
   // gardien : regard vers le palet { yaw, pitch }, posé sur le cou et la tête
   u.anim = s.anim ?? null; // geste enregistré (modèles de Blender) : { name, t, w, full }
+  // Cycles de patinage enregistrés (avenant M2, étape 2) : ce que `drive` doit jouer sous la pose calculée. Poids nul
+  // à l'arrêt, en dérapage, à genou, au sol ; le porteur du palet garde ses bras calculés (la palette reste au palet).
+  if (u.base && !u.model?.cycles) u.base.w = 0;
+  if (!u.goalie && !u.referee && u.model?.cycles) {
+    const B = (u.base ??= { w: 0, phase: 0, sprint: 0, back: 0, cross: 0, bras: 1, roll: 0 });
+    // Un choc fait tomber la vitesse d'un coup : le cycle s'efface en un quart de seconde, jamais en une image.
+    const veut = clamp((speed - 1.2) / 1.8, 0, 1) * (1 - (u.skid ?? 0)) * (1 - kneel) * (1 - Math.min(1, fall * 3)) * (1 - cw) * (s.sit ? 0 : 1);
+    B.w = u.first ? veut : B.w + (veut - B.w) * k(12);
+    B.phase = u.phase;
+    B.sprint = clamp((speed - 5.5) / 2, 0, 1);
+    B.back = backK;
+    B.cross = cross * sIn;
+    B.roll = u.roll;
+    const calcules = s.puck || s.poke || F || R || oneHand ? 0 : 1;
+    B.bras += (calcules - B.bras) * k(8);
+    gesteDeBase(u, s, speed, dt, kneel > 0.1 || fall > 0.03 || cw > 0.5 || !!s.sit);
+  }
   if (u.model) u.model.drive(u);
   if (u.pads) u.legs.forEach((L, i) => u.padModel.place(u.pads[i], L.kneeP, L.foot, D.shin + D.ankle * 0.95, D.ankle * 0.62));
 

@@ -50,6 +50,14 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   longueur du manche, coude plié de 65° au moins, sous l'épaule, hors du buste, avec de l'inertie (`u.topS`) : ne pas la
   replacer sans ces limites. Contrôle : `tools/poses.html?seq=transition&de=N&vers=N` (`&planche=gardien`,
   `&inertie=0`) ; `window.__poses` y sert aux mesures.
+- Cycles de patinage (avenant M2, étape 2) : `poseFigure` remplit `u.base` (poids, foulée, sprint, arrière, croisé,
+  `bras` : 0 pour le porteur) ; `drive` (perso.js) joue dessous les cycles de Blender (`couchesDe`, `lireBase`), puis
+  le geste du haut du corps. La foulée avance à la longueur du cycle joué (`tour` dans `poseFigure`). La crosse suit la
+  main à plein poids de chaque couche (`crossePure`) et ne passe pas sous la piste ; `fondre` garde le côté d'un fondu.
+  Contrôle : `tools/poses.html?modele=blender&planche=mouvements` (`&cycles=0` : patinage calculé).
+- Départ, freinages, pivots (avenant M2, étape 3) : `gesteDeBase` (figures.js) choisit le geste (`u.geste`) et le range
+  dans `u.base` (`geste`, `gt`, `gw`) ; `drive` le joue à la place des cycles, sans l'orientation que le geste donne au
+  bassin (`sansLacet`) : le corps est déjà tourné par `poseFigure` (dérapage) ou par la logique (recul).
 - Patinage : `moveSkaters` (physics.js) lit `p.ctl` (mx, my, skid, dodge, check, back). Le joueur roule dans
   l'axe de `p.face` ; ne pas réintroduire de glisse dans toutes les directions.
 - Jouabilité (avenant L3) : élan en virage (`latFast`, `latFrom` dans `TUNE`), tir visé du joueur humain (`doShoot`),
