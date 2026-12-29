@@ -17,7 +17,7 @@ export const AMBIANCES = {
 };
 
 // Seuil du halo, en lumière linéaire : au-dessus de ce que renvoient un maillot blanc ou le sol en pleine lumière,
-// pour que seules débordent les sources (écrans, tableau, palet frappé, flashs).
+// pour que seules débordent les sources (écrans, tableau, traînée du palet, flashs).
 export const SEUIL_HALO = 1.7;
 const ECRAN = 2.6; // les écrans et le tableau dépassent le seuil
 const PROJOS = [[-15, -10], [-15, 10], [15, -10], [15, 10]];

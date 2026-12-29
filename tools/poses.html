@@ -17,6 +17,9 @@
     <!-- Outil de mise au point : toutes les poses des figurines côte à côte, vues de face (?vue=dos, ?vue=cote). -->
     <script type="module">
       import * as THREE from 'three';
+      import { Conduite } from '../src/render/conduite.js';
+      import { Palet } from '../src/render/palet.js';
+      import { A_PLAT } from '../src/sim/palet.js';
       import { makeFigure, poseFigure, SIGNAL_CODES } from '../src/render/figures.js';
       import { TEAMS } from '../src/data/teams.js';
       import { loadPlayerModel, loadStickModel, loadPadModel } from '../src/render/model.js';
@@ -140,6 +143,12 @@
           ['porteur, palet dans les patins', { vx: 3, puck: true, palet: [0.4, 0.15], phase: 1.2 }],
           ['porteur, palet loin à gauche', { vx: 3, puck: true, palet: [0.7, -0.6], phase: 1.2 }],
         ],
+        // Avenant Q : conduite de balle, un aller-retour du palet en huit temps, puis virages des deux côtés.
+        conduite: [
+          ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => [`conduite temps ${i + 1}`, { vx: 2, puck: true, phase: 1.2, conduite: (i * Math.PI) / 4 }]),
+          ['virage, revers', { vx: 5, turn: 3, puck: true, phase: 1.6, conduite: 1.5 * Math.PI }],
+          ['virage, coup droit', { vx: 5, turn: -3, puck: true, phase: 1.6, conduite: 0.5 * Math.PI }],
+        ],
         // Gardien seul, pour contrôler ses transitions (avenant M1).
         gardien: [
           ['détendu', { goalie: true, stance: 0 }],
@@ -202,8 +211,18 @@
         const s = Math.sin(face);
         const sp = o.vx ?? 0;
         const pose = { x, y, face: face + (o.tourne ?? 0), vx: c * sp, vy: s * sp, dt: 0.1, fallen: o.fallen, charge: o.charge ?? 0, leaving: o.leaving, down: o.down, armUp: o.armUp, turn: o.turn ?? 0, skid: o.skid, check: o.check, back: o.back, dodge: o.dodge ?? 0, look: o.look ?? null, kneel: o.kneel, sit: o.sit, stance: o.stance, save: o.save };
-        const [pdx, pdy] = o.palet ?? [0.95, 0.4];
-        if (o.puck) pose.puck = { x: x + c * pdx - s * pdy, y: y + s * pdx + c * pdy };
+        const [pdx, lateral] = o.palet ?? [0.95, 0.4];
+        let pdy = lateral;
+        let av = 0;
+        if (o.conduite != null) {
+          const m = new Conduite();
+          Object.assign(m, { id: 0, t: o.conduite, w: 1, ampl: 0.14 });
+          pose.conduite = m.avancer({ id: 0, vx: sp, vy: 0, turn: 0 }, 0);
+          if (o.turn > 0) m.avant = 0.3;
+          pdy += m.o;
+          av = m.avant;
+        }
+        if (o.puck) pose.puck = { x: x + c * (pdx + av) - s * pdy, y: y + s * (pdx + av) + c * pdy };
         if (o.shot != null) pose.shot = o.shot;
         if (o.pass != null) pose.pass = o.pass;
         if (o.poke != null) pose.poke = { x: x + c * 1.5 - s * 0.3, y: y + s * 1.5 + c * 0.3, k: o.poke };
@@ -238,6 +257,12 @@
         const x = SEULE ? 0 : (i % 5) * 3.4 - 6.8;
         const y = SEULE ? 0 : (Math.floor(i / 5) - 1) * 6 - (POSES.length > 15 ? 3 : 0);
         const pose = fabrique(o, x, y, i);
+        if (pose.puck) {
+          const k = { z: 0, ...A_PLAT };
+          const palet = new Palet();
+          palet.montrer(k, k, 1, 0, pose.puck.x, pose.puck.y);
+          scene.add(palet);
+        }
         const pose2 = VERS ? fabrique(VERS[1], x, y, i) : null;
         if (q.get('inertie') === '0') f.userData.inertie = false; // &inertie=0 : sans le fondu de geste à geste
         return { f, pose, pose2, pas: (i * MS * 60) / 1000 };

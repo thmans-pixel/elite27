@@ -1,5 +1,6 @@
 // État d'un match. Aucune dépendance au navigateur : ce module tourne aussi sous Node.
 import { GOAL_X, BENCH_Y, HW } from './geometry.js';
+import { A_PLAT } from './palet.js';
 
 export const DIFFICULTY = {
   // breath : part de la jauge de souffle que l'ordinateur garde en réserve avant de sprinter.
@@ -137,7 +138,7 @@ export function createMatch(cfg) {
       ownHalfT: 0,
     })),
     players: [],
-    puck: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, carrier: -1, lastTouch: -1, prevTouch: -1, lastTeam: -1, passTarget: -1, dead: true, creaseFoul: false, wasInCrease: 0, pinT: 0, idleT: 0, lastBy: [-1, -1], prevBy: [-1, -1] },
+    puck: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ...A_PLAT, carrier: -1, lastTouch: -1, prevTouch: -1, lastTeam: -1, passTarget: -1, dead: true, creaseFoul: false, wasInCrease: 0, pinT: 0, idleT: 0, lastBy: [-1, -1], prevBy: [-1, -1] },
     lastCarrier: -1,
     faceoff: null,
     pending: [],

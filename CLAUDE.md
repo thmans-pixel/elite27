@@ -66,6 +66,11 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   `recevoir` (physics.js) servent au joueur (`guiderReception`, match.js) et à l'ordinateur (ai.js).
 - Engagement (avenant N) : `ENGAGEMENT` (rules.js) donne les temps ; `engagement` et `paletEnMain` (view.js) placent
   l'arbitre du fond et le palet dans sa main, la logique ne connaît que la hauteur du palet.
+- Palet solide (avenant Q) : `src/sim/palet.js`. `puck.libre` : en l'air ou incliné, `avancer` calcule tout (chute, appuis,
+  rotation `qx..qw`, `wx..wz`) ; sinon il glisse à plat. Un nouveau choc passe par `basculer`, une prise par `poser`, une
+  remise en jeu par `A_PLAT`. À l'écran, `Palet.montrer` (render/palet.js) et `releve` pour la bande.
+- Conduite de balle (avenant Q) : `Conduite` (render/conduite.js) donne l'écart du palet et la face de la palette ;
+  `poseFigure` les ajoute après le lissage de la palette (`u.cond`). Contrôle : `tools/poses.html?planche=conduite`.
 - Le palet a une hauteur (`puck.z`, `puck.vz`) : tout nouveau contact avec le palet doit en tenir compte.
 - Figurines : `poseFigure` (figures.js) calcule les articulations ; `model.js` pose dessus les os du modèle 3D.
   Les longueurs du corps viennent de `userData.dims` : ne pas remettre de longueur en dur dans la pose.

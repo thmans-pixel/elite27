@@ -67,7 +67,7 @@ Réglage « Qualité » au menu et dans la pause : Ultra, Haute, Moyenne, Basse,
 de moins si le jeu ne tient pas 55 images par seconde en Ultra, 40 ensuite, sur quatre secondes de jeu ; pas de
 remontée en cours de match). Ultra ajoute quatre projecteurs à ombres multiples et l'ombre
 de contact au sol ; en Ultra et Haute, la piste reflète la salle et les joueurs et garde les traces de roues ; Ultra et Haute, un halo autour des
-écrans, du palet frappé fort et des flashs ; sauf en Basse, chaque salle a son ambiance (gymnase clair, finale aux
+écrans, de la traînée du palet frappé fort et des flashs ; sauf en Basse, chaque salle a son ambiance (gymnase clair, finale aux
 tribunes sombres). Le choix est gardé sur ce navigateur.
 Réglage « Caméra » : Proche (par défaut : plus près du jeu, elle anticipe la course du palet et tremble un peu sur
 un tir fort ou une charge) ou Large (la caméra d'avant). Sauf en qualité basse, la salle se reflète sur les
@@ -266,6 +266,8 @@ Choix du jeu là où le règlement laisse l'arbitre juger :
   gagne d'un but au score final.
 - Passes assistées d'un joueur humain : le receveur va au palet ou l'attend. En facile et en jeu simple, la direction
   tenue ne compte pas avant la réception ; en normal et en difficile, la changer nettement rend la main.
+- Palet (avenant Q) : un choc franc (balustrade, poteau, gardien, tir contré, charge) peut le faire basculer ; il
+  rebondit, roule parfois sur la tranche, puis se couche. Une passe reste à plat (`src/sim/palet.js`, `basculeBande`).
 - Frottement du palet : 4 m/s² (`puckFriction`), un sol de roller et non de la glace.
 - Engagement : l'arbitre vérifie l'autre arbitre et les gardiens, se rapproche et lance le palet (3,4 s, chronomètre
   arrêté) ; appuyer sur passe ou tir pendant la chute du palet donne l'avantage.

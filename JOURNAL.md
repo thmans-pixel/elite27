@@ -63,3 +63,10 @@
 - Piège : le côté du dérapage (`u.skidSide`) n'est connu qu'une image après `p.skid` ; l'ordinateur change `p.back` deux fois en un quart de seconde.
 - Prochaine étape : jugement de Thibault en match ; points 8 et 12 du diagnostic (départ trop vif, toupie à l'arrêt) relèvent de M3 ; roue libre, dos, vie à l'arrêt : avenant à écrire.
 
+
+## 2026-12-29 — nuage — Avenant Q : palet noir, bascule et tranche, conduite des deux faces
+- Fait : `src/sim/palet.js` (disque rigide, 8 sous-pas), palet noir à repères gris, `Conduite` (aller-retour du palet, palette par-dessus, côté extérieur en virage), planche `conduite`, 5 tests.
+- État : partiel — 173 tests ; 40 matchs : 6,6 buts, 1,8 faute ; pas vu en mouvement réel, ni en ligne à deux écrans.
+- Fichiers : src/sim/palet.js, physics.js, rules.js, match.js, src/render/palet.js, conduite.js, view.js, figures.js, effets.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md, README.md.
+- Piège : le test « jamais le même patineur » (human.test.js) dépend de la graine : sur `main`, il échoue avec 200 (« sans patineur hors tir (whistle) »), défaut antérieur à corriger à part.
+- Prochaine étape : jugement de Thibault en match.

@@ -4,6 +4,7 @@ import { createMatch, skatersOnRink, ownGoalX } from './state.js';
 import { beginFaceoff, tickFaceoff, tickRules, startSecondPeriod, startOvertime, finish, pullGoalie, lateTrail } from './rules.js';
 import { startShootout, startPenaltyShot, shootoutAI, judgeShot, endShot, afterShot } from './shootout.js';
 import { TUNE, doPass, doShoot, doSteal, doFake, doMichigan, michiganSide, angleDiff, moveSkaters, moveGoalies, collide, updatePuck, aidePasse, recevoir } from './physics.js';
+import { A_PLAT, retomber } from './palet.js';
 import { computeAI } from './ai.js';
 
 export { createMatch };
@@ -343,6 +344,7 @@ function tickDead(state) {
   }
   moveSkaters(state);
   collide(state);
+  retomber(state.puck);
   // Arbitre humain : rien ne reprend tant qu'il n'a pas rendu sa décision.
   if (state.ref?.wait) return;
   state.phaseT -= DT;
@@ -361,6 +363,7 @@ function tickDead(state) {
 function tickShootout(state) {
   const so = state.so;
   if (so.stage !== 'run') {
+    retomber(state.puck);
     so.t -= DT;
     if (so.t > 0) return;
     if (so.stage === 'setup') {
@@ -415,7 +418,7 @@ function nouveauPalet(state) {
   state.clock = state.cfg.periodLength;
   state.drill.wait = 0;
   if (!p) return;
-  Object.assign(k, { carrier: p.id, x: p.x, y: p.y, z: 0, vx: 0, vy: 0, vz: 0, passTarget: -1, dead: false });
+  Object.assign(k, { carrier: p.id, x: p.x, y: p.y, z: 0, vx: 0, vy: 0, vz: 0, ...A_PLAT, passTarget: -1, dead: false });
   for (const h of state.humans) h.selected = p.id;
 }
 

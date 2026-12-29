@@ -78,14 +78,6 @@ export class Effets {
     this.trailPts.material.color.setScalar(on ? 2.5 : 1);
   }
 
-  /** Le palet frappé fort rougeoie le temps de sa traînée. */
-  chauffer(puck) {
-    const e = 0.5 + (this.vif && this.on ? Math.min(1, this.trailHot / 0.25) * 36 : 0);
-    if (e === this.palet) return;
-    this.palet = e;
-    puck.traverse((o) => o.isMesh && (o.material.emissiveIntensity = e));
-  }
-
   setEnabled(on) {
     this.on = on;
     this.trailPts.visible = this.sparkPts.visible = this.flashPts.visible = on;
@@ -132,9 +124,7 @@ export class Effets {
       tp[i * 3 + 1] = p.y;
       tp[i * 3 + 2] = p.z;
       const a = k * (1 - i / TRAIL_N) * 0.9;
-      tc[i * 3] = a;
-      tc[i * 3 + 1] = a * 0.75;
-      tc[i * 3 + 2] = a * 0.5;
+      tc[i * 3] = tc[i * 3 + 1] = tc[i * 3 + 2] = a * 0.7; // blanche : le palet est noir
     }
     this.trailPts.geometry.attributes.position.needsUpdate = true;
     this.trailPts.geometry.attributes.color.needsUpdate = true;
