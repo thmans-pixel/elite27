@@ -58,9 +58,9 @@ export const QUALITY = {
   // hdr : chaîne d'image et ambiance de la salle (avenant O1) ; halo : finesse du halo (0 : aucun) ;
   // projos : quatre projecteurs, chacun avec ses ombres ; reflets : taille du reflet de la piste, en part de l'écran ;
   // contact : occlusion ambiante (avenant O2) ; faisceaux : taille de leur image, en part de l'écran ; flou : profondeur
-  // de champ et traînée du mouvement aux ralentis (avenant O3).
-  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true, reflets: 0.3, refletPublic: true, contact: true, faisceaux: 1 / 3, flou: true },
-  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5, reflets: 0.2, faisceaux: 0.25 },
+  // de champ et traînée du mouvement aux ralentis (avenant O3) ; matieres : tissu, vernis, plexiglas, écharpes et téléphones (avenant O4).
+  ultra: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 1, projos: true, reflets: 0.3, refletPublic: true, contact: true, faisceaux: 1 / 3, flou: true, matieres: true },
+  haute: { ratio: 2, shadow: 2048, crowd: 1, animated: true, env: 1, effets: true, hdr: true, halo: 0.5, reflets: 0.2, faisceaux: 0.25, matieres: true },
   moyenne: { ratio: 1.5, shadow: 1024, crowd: 0.5, animated: true, env: 1, effets: true, hdr: true },
   basse: { ratio: 1, shadow: 0, crowd: 0.35, animated: false, env: 0, effets: false },
 };
@@ -1107,7 +1107,9 @@ export class MatchView {
   render(alpha, dt) {
     const s = this.state;
     this.time += dt;
+    const bouge = this.crowd.active;
     this.crowd.update(dt, this.time);
+    this.lumiere.matieres.animer(this.time, this.entree, bouge);
     if (this.review) return this.renderReview(dt);
     if (this.replay) return this.renderReplay(dt);
     if (this.entree) return this.renderEntree(dt);

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { Piste } from './piste.js';
 import { Spectacle } from './spectacle.js';
+import { Matieres } from './matieres.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 /**
@@ -133,7 +134,9 @@ export class Lumiere {
       if (!o.isMesh) return;
       for (const m of [o.material].flat()) if (m?.color && (!noms || noms.test(m.name))) this.sombres.set(m, m.color.clone());
     };
-    for (const t of tribunes) t.traverse((o) => garder(o));
+    this.matieres = new Matieres(vue);
+    tribunes = [...tribunes, ...this.matieres.objets];
+    for (const t of tribunes) if (t.isPoints !== true) t.traverse((o) => garder(o));
     vue.scene.traverse((o) => {
       garder(o, /^M_Arene$/);
       if (o.isMesh && o.material.name === 'M_Ecran') this.ecrans.set(o.material, o.material.emissiveIntensity);
@@ -184,6 +187,7 @@ export class Lumiere {
     this.halo = q.hdr ? (q.halo ?? 0) : 0;
     this.piste.regler(q);
     this.spectacle.regler(q);
+    this.matieres.regler(q);
     this.flouPermis = !!q.flou;
     if (!q.flou) this.libererFlou();
     const projos = this.active && q.projos;
@@ -234,6 +238,7 @@ export class Lumiere {
     vue.scene.environmentIntensity = base.env * k;
     for (const m of vue.pisteMats) m.envMapIntensity = 0.12 * k;
     for (const s of this.projos) s.intensity = this.amb.projo * k;
+    this.matieres.moduler(k);
     this.piste.u.reflet.value = base.reflet * (0.3 + 0.7 * k);
     for (const m of this.ecrans.keys()) m.emissiveIntensity = ECRAN * (0.45 + 0.55 * k);
   }

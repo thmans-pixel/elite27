@@ -26,17 +26,17 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 /** Teinte par le masque : rouge = haut, vert = bas, bleu = coiffe. Les trois couleurs sont propres à chaque spectateur. */
 function teinterPublic(material, masque, parInstance) {
   const m = material.clone();
-  const u = { uMasque: { value: masque }, uHaut: { value: new THREE.Color('#888') }, uBas: { value: new THREE.Color('#333') }, uCoiffe: { value: new THREE.Color('#555') } };
+  const u = { uMasque: { value: masque }, uHaut: { value: new THREE.Color('#888') }, uBas: { value: new THREE.Color('#333') }, uCoiffe: { value: new THREE.Color('#555') }, uLueur: { value: new THREE.Color(0) } };
   m.userData.public = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     if (parInstance) {
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 iHaut;\nattribute vec3 iBas;\nattribute vec3 iCoiffe;\nvarying vec3 vHaut;\nvarying vec3 vBas;\nvarying vec3 vCoiffe;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHaut = iHaut;\nvBas = iBas;\nvCoiffe = iCoiffe;');
+        .replace('#include <common>', '#include <common>\nattribute vec3 iHaut;\nattribute vec3 iBas;\nattribute vec3 iCoiffe;\nvarying vec3 vHaut;\nvarying vec3 vBas;\nvarying vec3 vCoiffe;\nvarying float vPiste;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n// Lumière renvoyée par la piste : de face, et plus forte aux premiers rangs (avenant O4).\nvPiste = clamp( normal.z * 0.8 + 0.25 - normal.y * 0.15, 0.0, 1.0 ) / ( 1.0 + 0.45 * instanceMatrix[ 3 ].y );\nvHaut = iHaut;\nvBas = iBas;\nvCoiffe = iCoiffe;');
     }
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uMasque;\n${parInstance ? 'varying vec3 vHaut;\nvarying vec3 vBas;\nvarying vec3 vCoiffe;' : 'uniform vec3 uHaut;\nuniform vec3 uBas;\nuniform vec3 uCoiffe;\n#define vHaut uHaut\n#define vBas uBas\n#define vCoiffe uCoiffe'}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uMasque;\n${parInstance ? 'varying vec3 vHaut;\nvarying vec3 vBas;\nvarying vec3 vCoiffe;\nvarying float vPiste;\nuniform vec3 uLueur;' : 'uniform vec3 uHaut;\nuniform vec3 uBas;\nuniform vec3 uCoiffe;\n#define vHaut uHaut\n#define vBas uBas\n#define vCoiffe uCoiffe'}`)
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -48,6 +48,7 @@ function teinterPublic(material, masque, parInstance) {
           diffuseColor.rgb = mix( diffuseColor.rgb, vCoiffe * gris, zm.b );
         }`,
       );
+    if (parInstance) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uLueur * vPiste;\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => `public-${parInstance ? 'lot' : 'seul'}`;
   return m;
@@ -316,6 +317,8 @@ export class Crowd {
         pose = p.up > 0.5 ? 2 : p.up > 0.08 && Math.sin(time * 14 + p.phase) > 0 ? 1 : 0;
         const hop = pose === 2 ? Math.abs(Math.sin(time * 9 + p.phase)) * 0.1 * p.up : 0;
         this.m4.compose(this.v.set(p.x, p.y + hop, p.z), this.q, this.sc);
+        p.pose = pose; // lus par les écharpes (matieres.js)
+        p.hop = hop;
       }
       for (let k = 0; k < lot.meshes.length; k++) lot.meshes[k].setMatrixAt(p.slot, k === pose ? this.m4 : ZERO);
     }
