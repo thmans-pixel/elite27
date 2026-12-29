@@ -89,7 +89,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   qu'au-dessus de `SEUIL_HALO` en lumière linéaire.
 - Piste (avenant O2) : `src/render/piste.js` dessine la scène en miroir avant l'image principale (`refleter`, qui calcule
   aussi les ombres de l'image), complète la matière `M_Piste` et accumule les traces de roues (`rouler`). Un objet au
-  calque 1 ne se voit que dans le reflet. L'occlusion ambiante (`CONTACT`, lumiere.js) lit la profondeur de la scène.
+  calque 1 ne se voit que dans le reflet. Le sol est en dalles de PVC, satinées : jamais d'effet miroir (`REFLET`, `MAT`). L'occlusion ambiante (`CONTACT`, lumiere.js) lit la profondeur de la scène.
+- Traces de palet sur les balustrades : `src/render/palets.js` (`NOMBRE` règle la densité par zone) les peint dans la matière de la
+  balustrade par `salir`, à appeler dans tout nouveau `onBeforeCompile` de balustrade.
 - Fautes à l'écran : la logique émet `foul` (code, fautif, victime) ; `view.js` en tire le geste du fautif
   (`foul`), la réaction de la victime (`react`, table `REACT`) et les gestes officiels des arbitres (`todo`,
   avec passage à la table de marque) ; les poses sont dans `poseFigure` et `SIGNALS` (figures.js).
@@ -148,6 +150,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   (`repondre`, `bilanFormation`) ; `hooks.formation` côté navigateur, `main.js` retient les instantanés pendant la
   réponse (25 s au plus, `retenus`) puis rattrape le direct. Ni discussion, ni pseudo, ni liste des parties, ni texte libre : ne pas en ajouter
   sans cahier des charges.
+- Manettes : `Input.attribuer` (input.js, appelé toutes les 30 ms par `main.js`) donne chaque manette à un joueur au
+  premier bouton relâché ; lire une manette par `input.manette(joueur)`, jamais par l'emplacement du navigateur.
+  Page « Manettes » : `src/ui/manettes.js` (essai, `Input.affecter`), ouverte avant un match à deux, du menu et de la pause.
 - Nom du porteur : `etiqueter` (view.js) écrit dans `#noms`, en bas de l'écran, le nom du porteur du palet, à défaut
   celui du joueur dirigé depuis cet écran (`view.seat`, `view.moi`) ; `view.noms` (pause) l'affiche ou le masque.
 - Jeu simple (mode mobile) : `cfg.simple` ; `simplifier` (match.js) donne aux trois boutons leur double rôle,

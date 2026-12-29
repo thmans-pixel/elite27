@@ -2,6 +2,7 @@
 // Repère : x du jeu = X, y du jeu = Z, hauteur = Y. La caméra est côté table de marque (Z positif).
 import * as THREE from 'three';
 import { HL, HW, CORNER_R, BOARD_H, GOAL_X, GOAL_HW, GOAL_DEPTH, GOAL_H, CREASE_HW, CREASE_DEPTH, SPOTS, SPOT_R } from '../sim/geometry.js';
+import { salir } from './palets.js';
 
 const PX = 44; // pixels par mètre pour la texture de la piste
 
@@ -283,8 +284,9 @@ function arenaFromModel(scene, opts) {
       // Seul le long côté proche de la caméra est rendu translucide, au pixel près.
       o.material.transparent = true;
       o.material.onBeforeCompile = (sh) => {
+        salir(sh);
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vProcheZ;').replace('#include <project_vertex>', '#include <project_vertex>\nvProcheZ = ( modelMatrix * vec4( transformed, 1.0 ) ).z;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vProcheZ;').replace('#include <dithering_fragment>', `#include <dithering_fragment>\nif ( vProcheZ > ${(HW - CORNER_R * 0.75).toFixed(2)} ) gl_FragColor.a *= 0.24;`);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vProcheZ;').replace('#include <dithering_fragment>', `#include <dithering_fragment>\nif ( vProcheZ > ${(HW - CORNER_R * 0.75).toFixed(2)} ) gl_FragColor.a *= mix( 0.24, 0.75, palet );`);
       };
     }
   });
@@ -348,6 +350,7 @@ export function buildArena(scene, opts = {}) {
   const boardMat = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.45 });
   const kickMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.5 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, opacity: 0.22, depthWrite: false });
+  boardMat.onBeforeCompile = glassMat.onBeforeCompile = salir;
   const add = (geo, mat, shadow) => {
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = shadow;

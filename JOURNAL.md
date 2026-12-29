@@ -70,3 +70,9 @@
 - Fichiers : src/sim/palet.js, physics.js, rules.js, match.js, src/render/palet.js, conduite.js, view.js, figures.js, effets.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md, README.md.
 - Piège : le test « jamais le même patineur » (human.test.js) dépend de la graine : sur `main`, il échoue avec 200 (« sans patineur hors tir (whistle) »), défaut antérieur à corriger à part.
 - Prochaine étape : jugement de Thibault en match.
+
+## 2026-12-29 — nuage — Deux manettes : le joueur 2 sans commandes
+- Fait : manettes attribuées à l'appui sur un bouton (`Input.attribuer`), plus par l'emplacement du navigateur ; manette vue deux fois écartée ; places gardées ; page « Manettes » (connexion, essai, attribution) avant un match à deux ; Start reprend le match en pause.
+- État : partiel — essayé avec des manettes simulées seulement ; cause exacte chez Thibault supposée (emplacement 2 pris par un appareil fantôme ou un double).
+- Fichiers : src/input/input.js, src/main.js, src/ui/controls.js, src/ui/manettes.js, tests/manettes.test.js.
+- Prochaine étape : Thibault essaie avec ses deux manettes.
