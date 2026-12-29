@@ -70,6 +70,10 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Ambiance : public dans `src/render/crowd.js` (silhouettes dessinées en lot) ; ralenti du but et qualité dans
   `view.js` (`record`, `startReplay`, `setQuality`). Pendant un ralenti, `main.js` n'avance pas la logique :
   le match est identique avec ou sans. Toute nouvelle donnée lue par l'affichage s'ajoute à `P_FIELDS`.
+- Lumière et image (avenant O1) : `src/render/lumiere.js` tient l'ambiance de chaque salle (`AMBIANCES`), les projecteurs,
+  la chaîne HDR (scène, halo, finition) et dessine à l'écran (`dessiner`) : ne plus appeler `renderer.render` depuis
+  `view.js`. `QUALITY` dit ce que chaque cran active ; Basse garde l'ancienne lumière. Une matière ne prend un halo
+  qu'au-dessus de `SEUIL_HALO` en lumière linéaire.
 - Fautes à l'écran : la logique émet `foul` (code, fautif, victime) ; `view.js` en tire le geste du fautif
   (`foul`), la réaction de la victime (`react`, table `REACT`) et les gestes officiels des arbitres (`todo`,
   avec passage à la table de marque) ; les poses sont dans `poseFigure` et `SIGNALS` (figures.js).

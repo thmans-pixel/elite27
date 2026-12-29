@@ -51,6 +51,16 @@ const goalieStickModel = sinon(loadStick(true), () => loadStickModel('assets/cro
 const decor = optional(loadDecor());
 const padModel = optional(loadPadModel('assets/jambiere'));
 
+// Qualité choisie la dernière fois (menu ou pause) ; celle de l'adresse passe avant.
+function garderQualite() {
+  try {
+    localStorage.setItem('elite27-qualite', settings.quality);
+  } catch {}
+}
+try {
+  const q = localStorage.getItem('elite27-qualite');
+  if (QUALITY_ORDER.includes(q)) settings.quality = q;
+} catch {}
 // Réglages repris de l'adresse (bouton Rejouer, mode démonstration).
 for (const key of Object.keys(settings)) if (params.has(key)) settings[key] = params.get(key);
 if (TACTILE) Object.assign(settings, { jeu: 'simple', quality: 'basse', humans: settings.humans === '0' ? '0' : '1', switch: 'auto', lines: 'auto', mode: 'match' });
@@ -95,6 +105,7 @@ for (const opt of document.querySelectorAll('.opt[data-opt]')) {
   buttons.forEach((b) =>
     b.addEventListener('click', () => {
       settings[key] = b.dataset.v;
+      if (key === 'quality') garderQualite();
       show();
       showFixture();
     }),
@@ -137,8 +148,8 @@ function showReplay(on) {
   $('replay').querySelector('small').textContent = on && state.humans.length ? '— passe ou tir pour passer' : '';
 }
 
-// Images par seconde (touche F3) et qualité automatique : on part en Haute, et l'on descend d'un cran si le jeu
-// ne tient pas 40 images par seconde sur quatre secondes de jeu. On ne remonte pas en cours de match.
+// Images par seconde (touche F3) et qualité automatique : on part en Ultra, et l'on descend d'un cran si le jeu
+// ne tient pas 40 images par seconde (55 en Ultra) sur quatre secondes de jeu. On ne remonte pas en cours de match.
 const meter = { ema: 60, t: 0, frames: 0, warm: 1.5, auto: false };
 function measure(dt) {
   if (dt <= 0) return;
@@ -151,8 +162,9 @@ function measure(dt) {
   if (meter.t < 4) return;
   const fps = meter.frames / meter.t;
   const next = QUALITY_ORDER[QUALITY_ORDER.indexOf(view.quality) + 1];
-  if (fps < 40 && next) {
+  if (fps < (view.quality === 'ultra' ? 55 : 40) && next) {
     view.setQuality(next);
+    reglerQualite();
     Object.assign(meter, { t: 0, frames: 0, warm: 1.5 });
   } else meter.auto = false;
 }
@@ -186,6 +198,19 @@ $('pauseNames').addEventListener('click', () => {
     localStorage.setItem('elite27-noms', noms ? 'porteur' : 'aucun');
   } catch {}
   reglerNoms();
+});
+// Qualité depuis la pause : l'image change aussitôt, pour comparer ; le choix est gardé sur ce navigateur.
+function reglerQualite() {
+  const q = view.quality;
+  $('pauseQuality').textContent = `Qualité : ${q[0].toUpperCase()}${q.slice(1)}${meter.auto ? ' (automatique)' : ''}`;
+}
+$('pauseQuality').hidden = TACTILE; // au doigt, la qualité basse est imposée
+$('pauseQuality').addEventListener('click', () => {
+  meter.auto = false;
+  view.setQuality(QUALITY_ORDER[(QUALITY_ORDER.indexOf(view.quality) + 1) % QUALITY_ORDER.length]);
+  settings.quality = view.quality;
+  garderQualite();
+  reglerQualite();
 });
 let state = null;
 let starting = false;
@@ -284,9 +309,10 @@ async function start(depart = null) {
   input.vibre = settings.vibration !== 'non';
   input.solo = n < 2 || net; // en ligne, chacun a son clavier entier
   view.setClips(await reactionClips);
-  view.setQuality(settings.quality === 'auto' ? 'haute' : settings.quality);
+  view.setQuality(settings.quality === 'auto' ? 'ultra' : settings.quality);
   view.camMode = settings.camera;
   meter.auto = !QUALITY_ORDER.includes(settings.quality);
+  reglerQualite();
   $('menu').hidden = true;
   $('season').hidden = true;
   recorded = false;

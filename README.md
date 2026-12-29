@@ -63,10 +63,13 @@ Simplifiés » revient aux figurines ; c'est aussi ce qui s'affiche si le modèl
 
 ## Affichage
 
-Réglage « Qualité » au menu : Haute, Moyenne, Basse, ou Automatique (départ en Haute, un cran de moins si le
-jeu ne tient pas 40 images par seconde sur quatre secondes de jeu ; pas de remontée en cours de match).
+Réglage « Qualité » au menu et dans la pause : Ultra, Haute, Moyenne, Basse, ou Automatique (départ en Ultra, un cran
+de moins si le jeu ne tient pas 55 images par seconde en Ultra, 40 ensuite, sur quatre secondes de jeu ; pas de
+remontée en cours de match). Ultra ajoute quatre projecteurs à ombres multiples ; Ultra et Haute, un halo autour des
+écrans, du palet frappé fort et des flashs ; sauf en Basse, chaque salle a son ambiance (gymnase clair, finale aux
+tribunes sombres). Le choix est gardé sur ce navigateur.
 Réglage « Caméra » : Proche (par défaut : plus près du jeu, elle anticipe la course du palet et tremble un peu sur
-un tir fort ou une charge) ou Large (la caméra d'avant). En qualité haute et moyenne, la salle se reflète sur les
+un tir fort ou une charge) ou Large (la caméra d'avant). Sauf en qualité basse, la salle se reflète sur les
 casques, les crosses et la piste, le palet laisse une traînée sur un tir fort, les dérapages font une gerbe et le
 public mitraille un but de flashs ; rien de cela en qualité basse. La touche F3 affiche les images par seconde. Après un but, les trois dernières secondes sont rejouées à
 mi-vitesse (réglage « Ralentis ») ; la logique du match attend pendant ce temps.
@@ -218,7 +221,7 @@ npm run simulate    # 10 matchs ordinateur contre ordinateur, avec un bilan
 | `src/render/` | Affichage 3D (Three.js) : salle, figurines, caméra. Ne fait que lire l'état de la logique. |
 | `src/ui/`, `src/input/` | Affichage du score et des décisions, clavier et manette. |
 | `src/data/` | Équipes (couleurs, salles, joueurs, notes) et infractions (codes, articles, gestes). Modifiable sans toucher au code. |
-| `vendor/three/` | Three.js r187 embarqué (licence MIT) ; dans `addons/`, le lecteur de fichiers .glb de la même version. |
+| `vendor/three/` | Three.js r187 embarqué (licence MIT) ; dans `addons/`, le lecteur de fichiers .glb et le halo lumineux de la même version. |
 | `tests/` | Tests de la logique et simulateur de matchs. |
 
 ## Règles appliquées

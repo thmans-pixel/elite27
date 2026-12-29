@@ -302,6 +302,7 @@ function arenaFromModel(scene, opts) {
 
   // Le tableau d'affichage de la salle reçoit le score.
   const sb = scoreboard();
+  let ecran = null;
   const tableau = salle.getObjectByName('Tableau');
   if (tableau) {
     const box = new THREE.Box3().setFromObject(tableau);
@@ -313,8 +314,10 @@ function arenaFromModel(scene, opts) {
     board.position.set(c.x, c.y, box.min.z - 0.03);
     board.rotation.y = Math.PI;
     scene.add(board);
+    ecran = board.material;
   }
-  return { setScore: sb.setScore, cages };
+  // finale : grande salle, éclairée comme un spectacle ; tableau : matière de l'écran du score (lumiere.js).
+  return { setScore: sb.setScore, cages, tableau: ecran, finale: opts.decor.salle.name === 'salle-finale' };
 }
 
 export function buildArena(scene, opts = {}) {
