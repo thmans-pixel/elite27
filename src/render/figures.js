@@ -343,6 +343,8 @@ const SIGNALS = {
   BUT: () => null,
   // But refusé : les deux bras écartés à l'horizontale.
   ANNULATION: () => [[0.02, 0.52, -0.72], [0.02, 0.52, 0.72]],
+  // Engagement : la main gauche, avancée, lâche le palet.
+  ENGAGEMENT: () => [[0.5, 0.2, -0.05], [0.08, 0.02, 0.3]],
   // Temps mort : les deux mains forment un T devant la poitrine.
   TEMPS_MORT: () => [[0.32, 0.34, 0.02], [0.32, 0.5, -0.06]],
 };

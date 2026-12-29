@@ -48,10 +48,15 @@ export const TUNE = {
   stick: 0.95, // le palet est porté devant le joueur…
   stickSide: 0.4, // …et sur le côté, là où la palette se pose
   passMin: 11,
-  passMax: 17,
+  passMax: 19,
+  // Passe assistée (avenant N), par niveau d'aide (`aidePasse`) : portée de réception du destinataire, et poids
+  // d'un adversaire sur la ligne de passe dans le choix du coéquipier.
+  recvR: [0.95, 1.15, 1.4],
+  passLane: [0.45, 0.45, 0.9],
+  interR: [0.95, 0.95, 0.7], // portée d'un adversaire sur une passe de l'équipe d'un joueur humain
   shotMin: 16,
   shotMax: 30,
-  puckFriction: 1.7,
+  puckFriction: 4, // m/s² (avenant N) : un sol de roller freine le palet bien plus que la glace (1,7 avant)
   puckBounce: 0.55,
   pickupR: 0.95,
   pickupSpeed: 13.5,
@@ -95,6 +100,80 @@ export function topSpeed(state, p) {
   return v;
 }
 
+// ---------------------------------------------------------------- passes
+
+/** Niveau d'aide aux passes d'un joueur humain (avenant N) : 2 complète (facile, jeu simple), 1 partielle, 0 légère. */
+export const aidePasse = (state) => (state.cfg.simple || state.cfg.difficulty === 'facile' ? 2 : state.cfg.difficulty === 'normal' ? 1 : 0);
+
+/** Distance parcourue au sol en t secondes par un palet lancé à la vitesse v, ralenti par le frottement. */
+const roule = (v, t) => {
+  const s = Math.min(t, v / TUNE.puckFriction);
+  return v * s - 0.5 * TUNE.puckFriction * s * s;
+};
+
+/** Temps mis au sol pour parcourir d à partir de la vitesse v (Infinity si le palet s'arrête avant). */
+function tempsPour(v, d) {
+  const r = v * v - 2 * TUNE.puckFriction * d;
+  return r < 0 ? Infinity : (v - Math.sqrt(r)) / TUNE.puckFriction;
+}
+
+/**
+ * Réception d'une passe (avenant N) : où et à quelle vitesse aller pour cueillir le palet. Le receveur garde sa
+ * course si elle y mène, attend sur place si le palet vient à lui, et sinon va au point du trajet le plus proche de sa
+ * course qu'il peut atteindre à temps. Renvoie { x, y, d, speed } : le point, sa distance, la vitesse utile.
+ */
+export function reception(state, p) {
+  const k = state.puck;
+  const v = hyp(k.vx, k.vy);
+  const ux = v > 0 ? k.vx / v : 0;
+  const uy = v > 0 ? k.vy / v : 0;
+  const top = topSpeed(state, p) * 0.9;
+  let best = null;
+  let bs = Infinity;
+  const fin = Math.min(2.5, v / TUNE.puckFriction);
+  for (let i = 0; i <= 25; i++) {
+    const t = (fin * i) / 25;
+    const s = roule(v, t);
+    const x = k.x + ux * s;
+    const y = k.y + uy * s;
+    if (i > 0 && boardHit(x, y, PLAYER_R)) break; // au-delà, le palet rebondit : il se joue avant
+    const d = hyp(x - p.x, y - p.y);
+    const late = Math.max(0, d - 0.4 - top * t); // ce qui manque pour y être à temps
+    // Le point le plus proche de sa course, sans trop attendre.
+    const c = late * 10 + hyp(x - p.x - p.vx * t * 0.7, y - p.y - p.vy * t * 0.7) + t * 0.5;
+    if (c < bs) {
+      bs = c;
+      best = { x, y, d, speed: Math.min(top / 0.9, d / Math.max(t, 0.1)) };
+    }
+  }
+  return best;
+}
+
+/** Commandes du receveur assisté : il va au point de réception, ou y attend tourné vers le palet. */
+export function recevoir(state, p) {
+  const k = state.puck;
+  const c = p.ctl;
+  const r = reception(state, p);
+  if (r.d > 0.45) {
+    const a = clamp(r.speed / topSpeed(state, p), 0.25, 1);
+    c.mx = ((r.x - p.x) / r.d) * a;
+    c.my = ((r.y - p.y) / r.d) * a;
+    c.skid = false;
+    return;
+  }
+  // Sur place : il casse son élan, puis se tourne vers le palet qui arrive.
+  if (hyp(p.vx, p.vy) > 1.5) {
+    c.mx = 0;
+    c.my = 0;
+    c.skid = true;
+    return;
+  }
+  const l = hyp(k.x - p.x, k.y - p.y) || 1;
+  c.mx = ((k.x - p.x) / l) * 0.12;
+  c.my = ((k.y - p.y) / l) * 0.12;
+  c.skid = false;
+}
+
 // ---------------------------------------------------------------- actions
 
 export function pickPassTarget(state, p) {
@@ -113,7 +192,7 @@ export function pickPassTarget(state, p) {
     let s = Math.abs(angleDiff(Math.atan2(dy, dx), ang)) + d * 0.03;
     // Passe assistée (avenant L3) : pour un joueur humain, un coéquipier dont la ligne de passe est coupée par
     // un adversaire passe après un coéquipier démarqué dans une direction voisine.
-    if (human) for (const o of skatersOnRink(state, 1 - p.team)) if (o.stun <= 0 && segDist(o.x, o.y, p.x, p.y, m.x, m.y) < 0.8) s += 0.45;
+    if (human) for (const o of skatersOnRink(state, 1 - p.team)) if (o.stun <= 0 && segDist(o.x, o.y, p.x, p.y, m.x, m.y) < 0.8) s += TUNE.passLane[aidePasse(state)];
     if (s < bs) {
       bs = s;
       best = m;
@@ -130,11 +209,22 @@ export function doPass(state, p, targetId = -1) {
   let dy = Math.sin(p.face);
   let speed = 12;
   if (mate) {
-    const d = hyp(mate.x - k.x, mate.y - k.y);
-    speed = clamp(9 + d * 0.55, TUNE.passMin, TUNE.passMax);
-    const t = (d / speed) * 0.85;
-    const ax = mate.x + mate.vx * t - k.x;
-    const ay = mate.y + mate.vy * t - k.y;
+    let ax = mate.x - k.x;
+    let ay = mate.y - k.y;
+    // La passe est dosée pour arriver jouable (9 à 12 m/s) malgré le frottement, en avant de la course du receveur.
+    for (let i = 0; i < 3; i++) {
+      const d = hyp(ax, ay);
+      speed = clamp(Math.sqrt((9 + d * 0.15) ** 2 + 2 * TUNE.puckFriction * d), TUNE.passMin, TUNE.passMax);
+      const t = Math.min(1.5, tempsPour(speed, d)) * 0.85;
+      ax = mate.x + mate.vx * t - k.x;
+      ay = mate.y + mate.vy * t - k.y;
+    }
+    // Jamais au-delà de la balustrade : un receveur lancé vers elle est servi avant.
+    const b = boardHit(k.x + ax, k.y + ay, PLAYER_R + 0.3);
+    if (b) {
+      ax = b.x - k.x;
+      ay = b.y - k.y;
+    }
     const l = hyp(ax, ay) || 1;
     dx = ax / l;
     dy = ay / l;
@@ -952,7 +1042,11 @@ export function updatePuck(state) {
       const dx = k.x - p.x;
       const dy = k.y - p.y;
       const d = hyp(dx, dy);
-      if (d > TUNE.pickupR) continue;
+      // Le destinataire d'une passe de son équipe a la palette plus sûre quand un humain y joue (avenant N).
+      const passeA = k.passTarget >= 0 ? P[k.passTarget].team : -1;
+      const aidee = passeA >= 0 && state.humans.some((h) => h.team === passeA);
+      const portee = !aidee ? TUNE.pickupR : k.passTarget === p.id ? TUNE.recvR[aidePasse(state)] : p.team !== passeA ? TUNE.interR[aidePasse(state)] : TUNE.pickupR;
+      if (d > portee) continue;
       const rel = hyp(k.vx - p.vx, k.vy - p.vy);
       if (k.z > 0.35 || rel > (k.passTarget === p.id ? 30 : TUNE.pickupSpeed)) {
         if (d < PLAYER_R) {

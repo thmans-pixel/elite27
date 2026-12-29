@@ -260,6 +260,11 @@ Choix du jeu là où le règlement laisse l'arbitre juger :
   cahier des charges. Choix du jeu : l'équipe qui reçoit tire la première ; un tir de pénalité est limité à
   8 secondes ; la prolongation dure un cinquième d'une période (25 secondes au moins) ; le vainqueur des tirs
   gagne d'un but au score final.
+- Passes assistées d'un joueur humain : le receveur va au palet ou l'attend. En facile et en jeu simple, la direction
+  tenue ne compte pas avant la réception ; en normal et en difficile, la changer nettement rend la main.
+- Frottement du palet : 4 m/s² (`puckFriction`), un sol de roller et non de la glace.
+- Engagement : l'arbitre vérifie l'autre arbitre et les gardiens, se rapproche et lance le palet (3,4 s, chronomètre
+  arrêté) ; appuyer sur passe ou tir pendant la chute du palet donne l'avantage.
 - Patinage sur roues (`moveSkaters`) : le joueur roule dans l'axe de ses patins et tourne en carre, sur un
   arc d'environ 3 m de rayon à pleine vitesse ; le dérapage l'arrête en une demi-seconde ; un défenseur qui
   s'éloigne d'un porteur proche recule en lui faisant face.

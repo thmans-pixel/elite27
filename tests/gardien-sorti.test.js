@@ -233,7 +233,8 @@ test("fin de match : l'ordinateur sort son gardien quand il tient le palet dans 
     cinq = g.pull === 2;
   }
   assert.ok(cinq, 'le gardien n\'est pas arrivé au banc');
-  assert.equal(skatersOnRink(s, 1).length, 5);
+  // Cinq patineurs, moins ceux qui purgent une pénalité sifflée entre-temps.
+  assert.equal(skatersOnRink(s, 1).length, 5 - s.teams[1].penalties.length);
   // Arrêt de jeu alors que l'équipe est toujours menée d'un but : elle reprend à cinq, gardien au banc.
   const gel = skatersOnRink(s, 0)[0];
   gel.stun = 0;
@@ -248,7 +249,8 @@ test("fin de match : l'ordinateur sort son gardien quand il tient le palet dans 
   while (s.phase !== 'faceoff' && n++ < 2000) step(s, []);
   assert.equal(g.status, 'bench');
   assert.equal(g.pull, 2);
-  assert.equal(skatersOnRink(s, 1).length, 5);
+  // Cinq patineurs, moins ceux qui purgent une pénalité sifflée entre-temps.
+  assert.equal(skatersOnRink(s, 1).length, 5 - s.teams[1].penalties.length);
   for (const p of skatersOnRink(s, 1)) assert.ok(Number.isFinite(p.fx) && Number.isFinite(p.fy));
   // Égalisation : au prochain engagement, le gardien est revenu.
   s.score = [2, 2];

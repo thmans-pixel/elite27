@@ -3,7 +3,7 @@ import { DT, SPOTS, BENCH_Y } from './geometry.js';
 import { createMatch, skatersOnRink, ownGoalX } from './state.js';
 import { beginFaceoff, tickFaceoff, tickRules, startSecondPeriod, startOvertime, finish, pullGoalie, lateTrail } from './rules.js';
 import { startShootout, startPenaltyShot, shootoutAI, judgeShot, endShot, afterShot } from './shootout.js';
-import { TUNE, doPass, doShoot, doSteal, doFake, doMichigan, michiganSide, angleDiff, moveSkaters, moveGoalies, collide, updatePuck } from './physics.js';
+import { TUNE, doPass, doShoot, doSteal, doFake, doMichigan, michiganSide, angleDiff, moveSkaters, moveGoalies, collide, updatePuck, aidePasse, recevoir } from './physics.js';
 import { computeAI } from './ai.js';
 
 export { createMatch };
@@ -162,6 +162,33 @@ function chargeMichigan(state, p, holding, released) {
   return false;
 }
 
+/**
+ * Passe assistée (avenant N) : pendant que la passe arrive, le patineur dirigé va de lui-même la recevoir ou
+ * l'attend. Aide complète (facile, jeu simple) : la direction tenue ne compte pas avant la réception. Partielle
+ * (normal) : elle reprend la main dès que le joueur la change nettement (35°). Légère (difficile) : au moindre
+ * changement (15°), sans portée ni choix de passe facilités. Renvoie vrai si le patineur est guidé.
+ */
+function guiderReception(state, h, p) {
+  const k = state.puck;
+  if (k.carrier >= 0 || k.passTarget !== p.id) {
+    h.recv = null;
+    return false;
+  }
+  const tient = hyp(h.in.mx, h.in.my) > 0.3;
+  const ang = Math.atan2(h.in.my, h.in.mx);
+  if (h.recv?.id !== p.id) h.recv = { id: p.id, ang: tient ? ang : null, libre: false };
+  const niveau = aidePasse(state);
+  const r = h.recv;
+  if (niveau < 2 && tient) {
+    r.ang ??= ang;
+    if (Math.abs(angleDiff(ang, r.ang)) > (niveau ? 0.6 : 0.26)) r.libre = true;
+  }
+  // Une charge, une esquive ou un genou au sol restent au joueur.
+  if (r.libre || p.stun > 0 || h.edge.dodge || h.edge.check || h.in.kneel) return false;
+  recevoir(state, p);
+  return true;
+}
+
 function applyHumans(state) {
   const k = state.puck;
   const carrier = k.carrier >= 0 ? state.players[k.carrier] : null;
@@ -183,6 +210,7 @@ function applyHumans(state) {
     c.check = false;
     c.back = false;
     c.kneel = !!h.in.kneel && k.carrier !== p.id;
+    const guide = guiderReception(state, h, p);
     // Après une feinte ou un tir sur réception, la touche de tir doit être relâchée avant de resservir.
     const locked = h.fakeLock;
     if (!h.in.shoot) h.fakeLock = false;
@@ -213,7 +241,7 @@ function applyHumans(state) {
       if (h.edge.steal) c.steal = true;
       if (h.edge.check) c.check = true;
       // Patinage arrière : face à un porteur adverse proche, s'en éloigner se fait à reculons.
-      if (carrier && carrier.team !== p.team && !carrier.goalie) {
+      if (!guide && carrier && carrier.team !== p.team && !carrier.goalie) {
         const dx = carrier.x - p.x;
         const dy = carrier.y - p.y;
         const d = hyp(dx, dy) || 1;
