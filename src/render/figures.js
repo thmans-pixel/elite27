@@ -415,7 +415,16 @@ export function poseFigure(fig, s) {
   const lat = (-s.vx * sf + s.vy * cf) / scale;
   const toLocal = (wx, wy, out) => out.set(((wx - s.x) * cf + (wy - s.y) * sf) / scale, 0, (-(wx - s.x) * sf + (wy - s.y) * cf) / scale);
 
-  u.phase += speed * dt * 1.25;
+  // Un tour de foulée vaut 5 m ; avec les cycles enregistrés (avenant M2), la distance pour laquelle chaque cycle a été
+  // animé (sprint 5,25 m, croisé 4,5 m, arrière 4 m) : c'est ce qui empêche les patins de riper.
+  let tour = 5.03;
+  if (u.base && u.base.w > 0.001 && u.model?.cycles) {
+    const B = u.base;
+    const cr = Math.min(1, Math.abs(B.cross));
+    const L = (1 - B.back) * ((1 - cr) * (5 + 0.25 * B.sprint) + cr * 4.5) + B.back * 4;
+    tour += (L - tour) * B.w;
+  }
+  u.phase += (speed * dt * 2 * Math.PI) / tour;
   const stride = Math.min(1, speed / 5) * (u.referee ? 0.45 : 1) * (1 - (u.skid ?? 0)); // l'arbitre patine sans forcer ; en dérapage, plus de foulée
   const charge = s.charge ?? 0;
   // Animation enregistrée : on en tire la hauteur du bassin, l'inclinaison du buste, les pieds et les mains.
@@ -950,6 +959,22 @@ export function poseFigure(fig, s) {
   if (!u.goalie && !C && fall < 0.05 && Math.abs(u.roll) > 0.03) u.look = { yaw: u.look?.yaw ?? 0, pitch: u.look?.pitch ?? 0, roll: -u.roll * 0.55 };
   // gardien : regard vers le palet { yaw, pitch }, posé sur le cou et la tête
   u.anim = s.anim ?? null; // geste enregistré (modèles de Blender) : { name, t, w, full }
+  // Cycles de patinage enregistrés (avenant M2, étape 2) : ce que `drive` doit jouer sous la pose calculée. Poids nul
+  // à l'arrêt, en dérapage, à genou, au sol ; le porteur du palet garde ses bras calculés (la palette reste au palet).
+  if (u.base && !u.model?.cycles) u.base.w = 0;
+  if (!u.goalie && !u.referee && u.model?.cycles) {
+    const B = (u.base ??= { w: 0, phase: 0, sprint: 0, back: 0, cross: 0, bras: 1, roll: 0 });
+    // Un choc fait tomber la vitesse d'un coup : le cycle s'efface en un quart de seconde, jamais en une image.
+    const veut = clamp((speed - 1.2) / 1.8, 0, 1) * (1 - (u.skid ?? 0)) * (1 - kneel) * (1 - Math.min(1, fall * 3)) * (1 - cw) * (s.sit ? 0 : 1);
+    B.w = u.first ? veut : B.w + (veut - B.w) * k(12);
+    B.phase = u.phase;
+    B.sprint = clamp((speed - 5.5) / 2, 0, 1);
+    B.back = backK;
+    B.cross = cross * sIn;
+    B.roll = u.roll;
+    const calcules = s.puck || s.poke || F || R || oneHand ? 0 : 1;
+    B.bras += (calcules - B.bras) * k(8);
+  }
   if (u.model) u.model.drive(u);
   if (u.pads) u.legs.forEach((L, i) => u.padModel.place(u.pads[i], L.kneeP, L.foot, D.shin + D.ankle * 0.95, D.ankle * 0.62));
 
