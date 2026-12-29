@@ -1,16 +1,17 @@
 // La piste (avenant O2) : reflets planaires, relief et brillance des dalles, traces de roues. Affichage seulement.
 // La scène est dessinée une seconde fois, vue en miroir sous le sol, dans une image plus petite que l'écran ; la
-// matière de la piste la relit, floutée, plus forte en vue rasante.
+// matière de la piste la relit, très floutée et peu marquée : ce sont des dalles de PVC, satinées, pas un sol verni.
 import * as THREE from 'three';
 import { HL, HW } from '../sim/geometry.js';
 
 const DALLE = 0.305; // mètres : pas du quadrillage dessiné sur T_Piste, joints alignés sur les bords de la piste
 const CALQUE = 1; // objets vus seulement dans le reflet
+const MAT = 0.82; // rugosité du PVC : les projecteurs n'y font pas de tache brillante
 const TRACE_N = 48; // segments de roue au plus par image
 /** Reflet : force d'ensemble et éclat des rampes de la salle, qui n'existent que dans le reflet. */
 const REFLET = {
-  gymnase: { force: 0.75, rampe: 1.9, teinte: 0xfff1dc },
-  spectacle: { force: 1, rampe: 3.4, teinte: 0xe9f1ff },
+  gymnase: { force: 0.32, rampe: 1.1, teinte: 0xfff1dc },
+  spectacle: { force: 0.36, rampe: 1.5, teinte: 0xe9f1ff },
 };
 
 const VERTEX = `
@@ -39,18 +40,18 @@ const LUMIERE = `
   // Le relief s'efface au loin, là où une dalle ne fait plus que quelques pixels.
   float net = surPiste * ( 1.0 - smoothstep( 0.12, 0.45, max( fwidth( d.x ), fwidth( d.y ) ) ) );
   float joint = smoothstep( 0.44, 0.49, max( f.x, f.y ) ) * net;
-  // Chaque dalle est posée un rien de travers : le reflet se décale d'une dalle à l'autre.
-  vec2 pente = ( vec2( hachage( n ), hachage( n + 71.0 ) ) - 0.5 ) * 0.005 * net;
-  float usure = 0.72 + 0.56 * bruit( vSol.xz * 0.55 ) * ( 0.75 + 0.5 * bruit( vSol.xz * 3.1 ) );
-  vec2 uvR = vReflet.xy / vReflet.w + pente;
+  // D'une dalle à l'autre, le satiné varie un peu ; l'usure le ternit par zones.
+  float usure = ( 0.8 + 0.4 * bruit( vSol.xz * 0.55 ) ) * ( 1.0 + 0.24 * ( hachage( n ) - 0.5 ) * net );
+  vec2 uvR = vReflet.xy / vReflet.w;
   vec3 r = vec3( 0.0 ); float poids = 0.0;
-  for ( int i = -2; i <= 2; i ++ ) for ( int j = -1; j <= 1; j ++ ) {
-    float g = exp( -0.32 * float( i * i ) - 0.55 * float( j * j ) );
-    r += g * min( textureLod( tReflet, uvR + vec2( float( j ) * 0.0018, float( i ) * 0.0036 ), 1.4 ).rgb, vec3( 6.0 ) );
+  // Flou large, étiré vers le bas comme sur toute surface mate : on devine des couleurs, jamais une image nette.
+  for ( int i = -3; i <= 3; i ++ ) for ( int j = -2; j <= 2; j ++ ) {
+    float g = exp( -0.2 * float( i * i ) - 0.4 * float( j * j ) );
+    r += g * min( textureLod( tReflet, uvR + vec2( float( j ) * 0.011, float( i ) * 0.026 ), 3.2 ).rgb, vec3( 2.0 ) );
     poids += g;
   }
   float rasant = 1.0 - max( dot( normalize( cameraPosition - vSol ), vec3( 0.0, 1.0, 0.0 ) ), 0.0 );
-  float k = reflet * ( 0.2 + 0.8 * pow( rasant, 3.0 ) ) * usure * ( 1.0 - 0.7 * joint ) * ( 1.0 - 0.3 * trace.r - 0.6 * trace.g );
+  float k = reflet * ( 0.12 + 0.88 * pow( rasant, 4.0 ) ) * usure * ( 1.0 - 0.7 * joint ) * ( 1.0 - 0.3 * trace.r - 0.6 * trace.g );
   outgoingLight = outgoingLight * ( 1.0 - 0.07 * joint - 0.3 * k ) + r / poids * k;
 }
 #include <opaque_fragment>`;
@@ -111,7 +112,11 @@ export class Piste {
   /** q : ligne de QUALITY (view.js). q.reflets : part de l'écran ; q.refletPublic : le public s'y voit aussi. */
   regler(q) {
     this.part = this.sols.length ? (q.reflets ?? 0) : 0;
-    for (const o of this.sols) o.material.needsUpdate = true;
+    for (const { material: m } of this.sols) {
+      m.userData.rugosite ??= m.roughness;
+      m.roughness = this.part ? MAT : m.userData.rugosite;
+      m.needsUpdate = true;
+    }
     this.public = !!q.refletPublic;
     if (this.part) this.creer();
     else if (this.image) {
