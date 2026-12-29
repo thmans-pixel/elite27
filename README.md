@@ -65,7 +65,8 @@ Simplifiés » revient aux figurines ; c'est aussi ce qui s'affiche si le modèl
 
 Réglage « Qualité » au menu et dans la pause : Ultra, Haute, Moyenne, Basse, ou Automatique (départ en Ultra, un cran
 de moins si le jeu ne tient pas 55 images par seconde en Ultra, 40 ensuite, sur quatre secondes de jeu ; pas de
-remontée en cours de match). Ultra ajoute quatre projecteurs à ombres multiples ; Ultra et Haute, un halo autour des
+remontée en cours de match). Ultra ajoute quatre projecteurs à ombres multiples et l'ombre
+de contact au sol ; en Ultra et Haute, la piste reflète la salle et les joueurs et garde les traces de roues ; Ultra et Haute, un halo autour des
 écrans, du palet frappé fort et des flashs ; sauf en Basse, chaque salle a son ambiance (gymnase clair, finale aux
 tribunes sombres). Le choix est gardé sur ce navigateur.
 Réglage « Caméra » : Proche (par défaut : plus près du jeu, elle anticipe la course du palet et tremble un peu sur

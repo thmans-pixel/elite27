@@ -82,6 +82,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   la chaîne HDR (scène, halo, finition) et dessine à l'écran (`dessiner`) : ne plus appeler `renderer.render` depuis
   `view.js`. `QUALITY` dit ce que chaque cran active ; Basse garde l'ancienne lumière. Une matière ne prend un halo
   qu'au-dessus de `SEUIL_HALO` en lumière linéaire.
+- Piste (avenant O2) : `src/render/piste.js` dessine la scène en miroir avant l'image principale (`refleter`, qui calcule
+  aussi les ombres de l'image), complète la matière `M_Piste` et accumule les traces de roues (`rouler`). Un objet au
+  calque 1 ne se voit que dans le reflet. L'occlusion ambiante (`CONTACT`, lumiere.js) lit la profondeur de la scène.
 - Fautes à l'écran : la logique émet `foul` (code, fautif, victime) ; `view.js` en tire le geste du fautif
   (`foul`), la réaction de la victime (`react`, table `REACT`) et les gestes officiels des arbitres (`todo`,
   avec passage à la table de marque) ; les poses sont dans `poseFigure` et `SIGNALS` (figures.js).
