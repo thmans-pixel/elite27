@@ -85,6 +85,8 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
 - Piste (avenant O2) : `src/render/piste.js` dessine la scène en miroir avant l'image principale (`refleter`, qui calcule
   aussi les ombres de l'image), complète la matière `M_Piste` et accumule les traces de roues (`rouler`). Un objet au
   calque 1 ne se voit que dans le reflet. Le sol est en dalles de PVC, satinées : jamais d'effet miroir (`REFLET`, `MAT`). L'occlusion ambiante (`CONTACT`, lumiere.js) lit la profondeur de la scène.
+- Traces de palet sur les balustrades : `src/render/palets.js` (`NOMBRE` règle la densité par zone) les peint dans la matière de la
+  balustrade par `salir`, à appeler dans tout nouveau `onBeforeCompile` de balustrade.
 - Fautes à l'écran : la logique émet `foul` (code, fautif, victime) ; `view.js` en tire le geste du fautif
   (`foul`), la réaction de la victime (`react`, table `REACT`) et les gestes officiels des arbitres (`todo`,
   avec passage à la table de marque) ; les poses sont dans `poseFigure` et `SIGNALS` (figures.js).
