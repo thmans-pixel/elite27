@@ -1,7 +1,7 @@
 // Ordinateur : pilote tous les patineurs qu'un humain ne contrôle pas, dans les deux équipes.
 import { DT, GOAL_X, HW, HL, inCrease } from './geometry.js';
 import { rnd, skatersOnRink, goalieOf, isHuman, diffOf } from './state.js';
-import { TUNE, segDist, topSpeed, angleDiff, michiganSide } from './physics.js';
+import { TUNE, segDist, topSpeed, angleDiff, michiganSide, recevoir } from './physics.js';
 
 const hyp = Math.hypot;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -432,6 +432,19 @@ export function computeAI(state) {
         c.kneel = true;
         c.mx = 0;
         c.my = 0;
+        continue;
+      }
+      if (p === chaser && receiving && hyp(k.vx, k.vy) > 3 && (humanTeam || state.cfg.difficulty !== 'facile')) {
+        // Passe pour lui (avenant N) : il va au point de réception ou l'attend ; en facile, l'adversaire court
+        // encore après le palet.
+        recevoir(state, p);
+        const a = hyp(c.mx, c.my);
+        if (a > 0.2) {
+          // Même but, mais en évitant les autres joueurs.
+          steer(state, p, p.x + (c.mx / a) * 3, p.y + (c.my / a) * 3, mine, others, 1.5);
+          c.mx *= a;
+          c.my *= a;
+        }
         continue;
       }
       if (p === chaser) {

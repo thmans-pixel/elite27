@@ -6,6 +6,7 @@ import { makeFigure, poseFigure } from './figures.js';
 import { HW, HL, DT } from '../sim/geometry.js';
 import { offRinkPos, periodLabel } from '../sim/state.js';
 import { GOAL_X, boardInfo } from '../sim/geometry.js';
+import { ENGAGEMENT } from '../sim/rules.js';
 import { Crowd } from './crowd.js';
 import { Effets } from './effets.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -34,6 +35,17 @@ const GESTES_FAUTIFS = { ACC: 'Accrocher', CIN: 'Cinglage', TRE: 'Faire_Trebuche
 const GESTES_ARBITRE = { OBS: 'A_Obstruction', CBA: 'A_Balustrade', INC: 'A_Charge', DOS: 'A_Dos', ACC: 'A_Accrocher', TRE: 'A_Trebucher', CIN: 'A_Cinglage', TP: 'A_Tir_Penalite', BUT: 'A_But', ANNULATION: 'A_Annulation', TEMPS_MORT: 'A_Temps_Mort' };
 // Gardien : fin de l'arrêt tenu dans G_Mitaine_Haut et G_Bouclier_Haut (image 9) ; les G_Retour_* partent de là (s).
 const ARRET_TENU = 0.3;
+// Engagement (avenant N) : distance de l'arbitre au point pendant qu'il vérifie (1 m du rond peint), puis quand il lance (portée du
+// bras) ; instant de A_Engagement où la main s'ouvre.
+const RETRAIT = 1.3;
+const BRAS = 0.68;
+const LACHER_T = 0.9;
+/** Un pas d'au plus `max` mètres de r vers (x, y). */
+function vers(r, x, y, max) {
+  const d = Math.hypot(x - r.x, y - r.y);
+  const k = d > max ? max / d : 1;
+  return { x: r.x + (x - r.x) * k, y: r.y + (y - r.y) * k };
+}
 const RISE_T = 0.55; // le joueur se relève plus vite que dans l'animation : le match ne l'immobilise pas plus longtemps
 const fondu = (t, d, entree = 0.06, sortie = 0.12) => Math.max(0, Math.min(1, t / entree, (d - t) / sortie));
 
@@ -630,6 +642,67 @@ export class MatchView {
     return null;
   }
 
+  /**
+   * Engagement (avenant N) : l'arbitre du fond se place à 1 m du rond, face à la table de marque, regarde l'autre
+   * arbitre puis les deux gardiens, se rapproche seulement ensuite et lance le palet, puis recule. Dès l'arrêt de
+   * jeu il part vers le point. Le temps restant (`phaseT`) vient de la logique ; ici, rien que l'affichage. Renvoie
+   * sa position, son orientation, son regard et son geste, ou null quand il suit le jeu.
+   */
+  engagement(ref, dt) {
+    const s = this.state;
+    const r = ref.pos;
+    const E = ENGAGEMENT;
+    const S = s.faceoff?.spot;
+    const avant = S && !s.pshot && ['whistle', 'goal', 'timeout'].includes(s.phase);
+    if (!S || !(avant || s.phase === 'faceoff')) {
+      // Palet lancé : la main finit son geste pendant qu'il recule.
+      if (ref.eng && s.phase === 'play' && (ref.eng.apres += dt) < 0.8) return { x: r.x, y: Math.max(ref.home, r.y - 2.5 * dt), face: Math.PI / 2, t: LACHER_T + E.lacher + ref.eng.apres };
+      if (ref.eng) ref.recul = 2.5;
+      ref.eng = null;
+      return null;
+    }
+    const loin = S.y - RETRAIT;
+    if (avant) {
+      if (ref.todo.length) return null;
+      return { ...vers(r, S.x, loin, 8 * dt), face: Math.atan2(S.y - r.y, S.x - r.x) };
+    }
+    ref.todo.length = 0;
+    const e = (ref.eng ??= { apres: 0, main: null });
+    e.apres = 0;
+    const T = s.phaseT;
+    const autre = this.referees[1].pos;
+    const cage = (d) => ({ x: d * GOAL_X, y: 0 });
+    // Ce qu'il regarde, dans l'ordre ; les épaules suivent un peu quand la tête se tourne vers une cage.
+    const cible = T > E.arbitre ? null : T > E.gardien1 ? autre : T > E.gardien2 ? cage(-1) : T > E.approche ? cage(1) : null;
+    const tourne = cible && cible !== autre ? Math.sign(cible.x) * -0.4 : 0;
+    const k = Math.min(1, Math.max(0, (E.approche - T) / (E.approche - E.lacher)));
+    const place = T > E.approche ? vers(r, S.x, loin, Math.max(6, Math.hypot(S.x - r.x, loin - r.y) / Math.max(0.05, T - E.arbitre)) * dt) : { x: S.x, y: lerp(loin, S.y - BRAS, k * k * (3 - 2 * k)) };
+    return { ...place, face: Math.PI / 2 + tourne, cible, bas: T <= E.approche, t: LACHER_T + E.lacher - T };
+  }
+
+  /** Le palet dans la main de l'arbitre, puis lancé sur le point d'engagement (affichage). */
+  paletEnMain(ref) {
+    const s = this.state;
+    const e = ref.eng;
+    if (!e || s.phase !== 'faceoff') return;
+    const L = ENGAGEMENT.lacher;
+    const pos = this.puck.position;
+    if (s.phaseT > L || !e.main) {
+      ref.main ??= ref.fig.getObjectByName('Prop_MainGauche') ?? false;
+      if (ref.main) {
+        ref.main.updateWorldMatrix(true, false);
+        pos.setFromMatrixPosition(ref.main.matrixWorld);
+      } else {
+        ref.fig.updateMatrixWorld();
+        pos.copy(ref.fig.userData.arms[0].ha).applyMatrix4(ref.fig.matrixWorld);
+      }
+      e.main = { x: pos.x, y: pos.y, z: pos.z, h: s.puck.z || 1 };
+      return;
+    }
+    const k = Math.min(1, Math.max(0, 1 - s.phaseT / L));
+    pos.set(lerp(e.main.x, s.puck.x, k), 0.02 + (e.main.y - 0.02) * Math.min(1, s.puck.z / e.main.h), lerp(e.main.z, s.puck.y, k));
+  }
+
   /** Geste officiel enregistré d'un arbitre : le signal en cours, ou le bras levé. */
   refAnim(ref, signal, armUp, dt) {
     const D = this.refModel?.clips;
@@ -976,6 +1049,7 @@ export class MatchView {
     // officiels, et celui du côté de la table de marque vient y annoncer les pénalités.
     for (const ref of this.referees) {
       const r = ref.pos;
+      const eng = ref === this.referees[0] ? this.engagement(ref, dt) : null;
       const job = ref.todo[0] ?? null;
       let tx = Math.max(-HL + 4, Math.min(HL - 4, px * 0.8 + ref.lead));
       let rate = 1.1;
@@ -988,8 +1062,14 @@ export class MatchView {
         job.wait -= dt;
         atTable = Math.abs(r.x - tx) < 1.6 || job.wait <= 0;
       }
-      const nx = r.x + (tx - r.x) * Math.min(1, dt * rate);
-      const ny = r.y + ((job?.table ? HW - 3 : ref.home) - r.y) * Math.min(1, dt * 2.6);
+      let nx = r.x + (tx - r.x) * Math.min(1, dt * rate);
+      let ny = r.y + ((job?.table ? HW - 3 : ref.home) - r.y) * Math.min(1, dt * 2.6);
+      if (eng) ({ x: nx, y: ny } = eng);
+      else if (ref.recul > 0) {
+        // Après l'engagement, il regagne la balustrade à une allure de patineur.
+        ref.recul -= dt;
+        ({ x: nx, y: ny } = vers(r, nx, ny, 5 * dt));
+      }
       if (dt > 0) {
         r.vx = (nx - r.x) / dt;
         r.vy = (ny - r.y) / dt;
@@ -1002,16 +1082,31 @@ export class MatchView {
       }
       r.x = nx;
       r.y = ny;
-      const want = job?.table ? Math.atan2(HW + 1 - r.y, -r.x) : Math.atan2(py - r.y, px - r.x);
-      r.face = job?.table ? lerpAngle(r.face, want, Math.min(1, dt * 6)) : want;
+      const want = eng ? eng.face : job?.table ? Math.atan2(HW + 1 - r.y, -r.x) : Math.atan2(py - r.y, px - r.x);
+      r.face = eng || job?.table || ref.recul > 0 ? lerpAngle(r.face, want, Math.min(1, dt * 6)) : want;
       const signing = job && (!job.table || atTable);
       if (signing && (job.t -= dt) <= 0) ref.todo.shift();
       const armUp = !job && (s.advantage >= 0 || s.ref?.arm >= 0 || s.phase === 'whistle');
-      const signal = signing && job.t > 0 ? { code: job.code, k: 1 - job.t / job.T, bx: job.bx, by: job.by } : null;
-      const anim = this.refAnim(ref, signal, armUp, dt);
+      let signal = signing && job.t > 0 ? { code: job.code, k: 1 - job.t / job.T, bx: job.bx, by: job.by } : null;
+      let anim = this.refAnim(ref, signal, armUp, dt);
+      // Engagement : le regard passe d'une cible à l'autre, puis la main s'avance et s'ouvre.
+      const lk = (ref.lk ??= { yaw: 0, pitch: 0 });
+      let yaw = 0;
+      if (eng?.cible) {
+        yaw = Math.atan2(eng.cible.y - r.y, eng.cible.x - r.x) - r.face;
+        yaw = Math.max(-1.25, Math.min(1.25, Math.atan2(Math.sin(yaw), Math.cos(yaw))));
+      }
+      lk.yaw += (yaw - lk.yaw) * Math.min(1, dt * 9);
+      lk.pitch += ((eng?.bas ? -0.35 : 0) - lk.pitch) * Math.min(1, dt * 9);
+      if (eng?.t > 0) {
+        const D = this.refModel?.clips?.A_Engagement;
+        if (D) anim = { name: 'A_Engagement', t: Math.min(D, eng.t), w: Math.min(1, eng.t * 5, Math.max(0, (LACHER_T + ENGAGEMENT.lacher + 0.8 - eng.t) * 4)), full: false };
+        else signal = { code: 'ENGAGEMENT', k: Math.min(0.99, eng.t / 2.1) };
+      }
       // Avec un geste enregistré, la pose calculée du bras levé n'est pas ajoutée par-dessus.
-      poseFigure(ref.fig, { ...r, dt, armUp: armUp && !this.refModel?.clips, signal, anim });
+      poseFigure(ref.fig, { ...r, dt, armUp: armUp && !this.refModel?.clips, signal, anim, look: Math.abs(lk.yaw) + Math.abs(lk.pitch) > 0.01 ? lk : null });
     }
+    this.paletEnMain(this.referees[0]);
 
     // Effets : traînée du palet, gerbe des patineurs qui dérapent.
     for (const p of s.players) {

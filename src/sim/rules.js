@@ -616,17 +616,25 @@ function takeTimeout(state, spot, reason) {
   return false;
 }
 
+/**
+ * Engagement (avenant N) : un arbitre se place, vérifie l'autre arbitre puis les deux gardiens, se rapproche et lance
+ * le palet. Repères en secondes avant la fin de la mise en place ; l'affichage (view.js) s'y cale.
+ */
+export const ENGAGEMENT = { T: 3.4, debut: 3.9, arbitre: 2.4, gardien1: 1.9, gardien2: 1.4, approche: 0.9, lacher: 0.4 };
+/** Hauteur de la main de l'arbitre : le palet en tombe pendant `lacher`. */
+const MAIN_Z = 0.5 * 9.8 * ENGAGEMENT.lacher ** 2;
+
 export function beginFaceoff(state, spot, reason) {
   restoreGoalies(state);
   if (takeTimeout(state, spot, reason)) return;
   state.phase = 'faceoff';
-  state.phaseT = reason === 'period' ? 2.6 : 1.9;
+  state.phaseT = reason === 'period' ? ENGAGEMENT.debut : ENGAGEMENT.T;
   state.faceoff = { spot, reason };
   state.call = null;
   const k = state.puck;
   k.x = spot.x;
   k.y = spot.y;
-  k.z = 0;
+  k.z = MAIN_Z; // dans la main de l'arbitre
   k.vx = 0;
   k.vy = 0;
   k.vz = 0;
@@ -659,6 +667,9 @@ export function beginFaceoff(state, spot, reason) {
 export function tickFaceoff(state) {
   state.phaseT -= DT;
   const snap = state.phaseT <= 0;
+  // Le palet reste dans la main de l'arbitre, puis tombe sur le point.
+  const chute = Math.min(ENGAGEMENT.lacher, Math.max(0, ENGAGEMENT.lacher - state.phaseT));
+  state.puck.z = snap ? 0 : Math.max(0, MAIN_Z - 4.9 * chute * chute);
   for (const p of state.players) {
     if (p.status !== 'rink') continue;
     const a = snap ? 1 : Math.min(1, 5 * DT);

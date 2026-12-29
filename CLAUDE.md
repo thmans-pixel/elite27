@@ -52,6 +52,10 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   l'axe de `p.face` ; ne pas réintroduire de glisse dans toutes les directions.
 - Jouabilité (avenant L3) : élan en virage (`latFast`, `latFrom` dans `TUNE`), tir visé du joueur humain (`doShoot`),
   ligne de passe coupée (`pickPassTarget`), vibration des manettes (`vibrer` dans main.js, `Input.vibrer`).
+- Passes (avenant N) : `aidePasse` donne le niveau d'aide (2 facile ou jeu simple, 1 normal, 0 difficile) ; `reception` et
+  `recevoir` (physics.js) servent au joueur (`guiderReception`, match.js) et à l'ordinateur (ai.js).
+- Engagement (avenant N) : `ENGAGEMENT` (rules.js) donne les temps ; `engagement` et `paletEnMain` (view.js) placent
+  l'arbitre du fond et le palet dans sa main, la logique ne connaît que la hauteur du palet.
 - Le palet a une hauteur (`puck.z`, `puck.vz`) : tout nouveau contact avec le palet doit en tenir compte.
 - Figurines : `poseFigure` (figures.js) calcule les articulations ; `model.js` pose dessus les os du modèle 3D.
   Les longueurs du corps viennent de `userData.dims` : ne pas remettre de longueur en dur dans la pose.
