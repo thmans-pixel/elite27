@@ -93,3 +93,19 @@ test('Start tenu ne compte qu une fois, à deux manettes aussi', () => {
   }
   assert.equal(n, 1);
 });
+
+test('page « Manettes » : donner une manette, l échanger, ne la donner à personne', () => {
+  const [a, b] = [pad(0), pad(1)];
+  const { input, appuyer } = banc(false, [a, b]);
+  input.affecter(1, 0);
+  assert.equal(input.manette(0), b);
+  appuyer(a);
+  assert.equal(input.manette(1), a);
+  input.affecter(0, 0);
+  assert.deepEqual([input.manette(0), input.manette(1)], [a, b]);
+  input.affecter(1, null);
+  appuyer(b);
+  assert.deepEqual([input.manette(0), input.manette(1)], [a, null]);
+  input.affecter(1, 1);
+  assert.equal(input.manette(1), b);
+});

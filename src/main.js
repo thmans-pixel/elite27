@@ -13,6 +13,7 @@ import { Hud } from './ui/hud.js';
 import { Sound } from './audio/sound.js';
 import { SeasonScreen } from './ui/season.js';
 import { ControlsScreen, reminder } from './ui/controls.js';
+import { ManettesScreen } from './ui/manettes.js';
 import { EnLigne } from './ui/enligne.js';
 import { appliquer } from './net/protocole.js';
 
@@ -179,6 +180,17 @@ $('controlsBtn').addEventListener('click', () => {
   $('menu').hidden = true;
   controls.open(padSeen(), () => ($('menu').hidden = false));
 });
+const manettes = new ManettesScreen(input, {
+  solo: () => !!state && (net || state.humans.length < 2),
+  equipes: () => (state ? state.humans.map((h) => state.cfg.teams[h.team].nom) : [TEAMS[settings.equipe].nom, TEAMS[settings.adversaire].nom]),
+  garder: garderManettes,
+});
+const ouvrirManettes = (jouer = null) => {
+  $('menu').hidden = true;
+  manettes.open({ jouer, onClose: () => ($('menu').hidden = false) });
+};
+$('manettesBtn').addEventListener('click', () => ouvrirManettes());
+$('pauseManettes').addEventListener('click', () => manettes.open());
 // Depuis la pause : le match reste arrêté tant que le guide est ouvert, puis on revient à la pause.
 $('pauseControls').addEventListener('click', () => controls.open(padSeen() || !!input.padUsed, null));
 $('pauseResume').addEventListener('click', () => (input.pausePressed = true));
@@ -391,7 +403,7 @@ function recevoir(s, now) {
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  if (input.takePause() && state.phase !== 'final' && !controls.opened && !arb?.active) {
+  if (input.takePause() && state.phase !== 'final' && !controls.opened && !manettes.opened && !arb?.active) {
     if (net) $('pause').hidden = !$('pause').hidden;
     else {
       paused = !paused;
@@ -504,23 +516,26 @@ function restart(auto) {
   location.search = q.toString();
 }
 
-// Manettes : chacune va à un joueur au premier appui sur un de ses boutons (`attribuer`, input.js). « Rejouer »
-// recharge la page : les places sont gardées pour que chacun retrouve sa manette ; un retour au menu les remet à zéro.
+// Manettes : chacune va à un joueur au premier appui sur un de ses boutons (`attribuer`, input.js), ou par la page
+// « Manettes ». Les places survivent au rechargement de la page (« Rejouer », retour au menu).
 try {
-  const m = params.has('go') && JSON.parse(sessionStorage.getItem('elite27-manettes'));
+  const m = JSON.parse(sessionStorage.getItem('elite27-manettes'));
   if (Array.isArray(m) && m.length === 2) input.places = m;
 } catch {
   // Stockage indisponible : il suffira d'appuyer sur un bouton.
 }
-setInterval(() => {
-  if (!state) input.solo = settings.humans !== '2'; // au menu ; ensuite, `start` le règle d'après le match
-  if (!input.attribuer(performance.now())) return;
+function garderManettes() {
   try {
     sessionStorage.setItem('elite27-manettes', JSON.stringify(input.places));
   } catch {
     // Stockage indisponible : même remarque.
   }
   showPads();
+}
+setInterval(() => {
+  // Au menu ; ensuite, `start` le règle d'après le match. La page « Manettes » y montre toujours les deux joueurs.
+  if (!state) input.solo = settings.humans !== '2' && !manettes.opened;
+  if (input.attribuer(performance.now())) garderManettes();
 }, 30);
 
 function showPads() {
@@ -549,10 +564,13 @@ fetch('version.json', { cache: 'no-store' })
   })
   .catch(() => {});
 
-$('play').addEventListener('click', () => {
+/** Match depuis le menu : à deux, on passe d'abord par la page « Manettes » pour vérifier qui a laquelle. */
+function jouer() {
   settings.mode = 'match';
-  start();
-});
+  if (settings.humans === '2') ouvrirManettes(() => start());
+  else start();
+}
+$('play').addEventListener('click', jouer);
 $('drillBtn').addEventListener('click', () => {
   settings.mode = 'entrainement';
   start();
@@ -571,9 +589,13 @@ $('back').addEventListener('click', () => restart(false));
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Enter' && e.code !== 'NumpadEnter') return;
   if (!$('season').hidden) return;
+  if (manettes.opened) {
+    if (!e.repeat && !(e.target instanceof HTMLButtonElement)) manettes.lancer();
+    return;
+  }
   if (!$('menu').hidden) {
-    settings.mode = 'match';
-    start();
+    if (e.target.id === 'play' || e.target.id === 'manettesBtn') return; // le bouton réagit déjà à la touche
+    jouer();
   }
   else if (!$('final').hidden) restart(true);
 });

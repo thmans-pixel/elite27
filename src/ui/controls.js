@@ -178,7 +178,7 @@ export class ControlsScreen {
     const i = tab === 'k2' ? 1 : 0;
     const drawing = pad ? padSvg() : keyboardSvg(i);
     const note = pad
-      ? 'À deux, la première manette dont on presse un bouton va au joueur 1, la suivante au joueur 2. Le menu se pilote au clavier ou à la souris.'
+      ? 'À deux, la première manette dont on presse un bouton va au joueur 1, la suivante au joueur 2 ; la page « Manettes » permet de les vérifier et de les échanger. Le menu se pilote au clavier ou à la souris.'
       : i === 0
         ? 'Seul, le joueur 1 peut aussi patiner avec les flèches.'
         : 'Le joueur 2 partage le clavier : flèches et touches de droite.';

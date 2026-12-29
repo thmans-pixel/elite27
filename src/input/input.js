@@ -22,6 +22,7 @@ export class Input {
     // Manette de chaque joueur : { index, id }, ou null. L'emplacement donné par le navigateur ne suffit pas : un
     // appareil fantôme ou une manette vue deux fois (Steam) peut occuper le deuxième et priver le joueur 2 de la sienne.
     this.places = [null, null];
+    this.ecartees = new Set(); // emplacements mis à « Personne » sur la page « Manettes »
     this._suivi = new Map(); // par emplacement : bouton tenu, instant du dernier relâchement, demande de place
     this._startHeld = [false, false];
     this._kd = (e) => {
@@ -48,6 +49,26 @@ export class Input {
     return pad && pad.connected && pad.id === m.id ? pad : null;
   }
 
+  /** Manettes branchées, telles que le navigateur les voit. */
+  liste() {
+    return manettes().filter((p) => p && p.connected);
+  }
+
+  /** Donne la manette d'un emplacement au joueur i, ou à personne (null). Si un autre joueur l'avait, ils échangent. */
+  affecter(index, i) {
+    const p = this.liste().find((q) => q.index === index);
+    if (!p) return;
+    const avant = this.places.findIndex((m) => m?.index === index);
+    if (i === null) {
+      if (avant >= 0) this.places[avant] = null;
+      this.ecartees.add(index);
+      return;
+    }
+    if (avant >= 0) this.places[avant] = this.manette(i) ? this.places[i] : null;
+    this.places[i] = { index, id: p.id };
+    this.ecartees.delete(index);
+  }
+
   /**
    * Attribue les manettes, dans l'ordre où l'on appuie sur un de leurs boutons (à appeler régulièrement ; t en ms).
    * Seul, la dernière manette utilisée est celle du joueur. À deux, une place prise ne change de manette que si la
@@ -55,15 +76,19 @@ export class Input {
    */
   attribuer(t) {
     const prises = () => (this.solo ? [this.manette(0)] : [this.manette(0), this.manette(1)]).filter(Boolean).map((p) => p.index);
-    const vues = manettes().filter((p) => p && p.connected);
-    for (const k of this._suivi.keys()) if (!vues.some((p) => p.index === k)) this._suivi.delete(k);
+    const vues = this.liste();
+    for (const k of this._suivi.keys()) {
+      if (vues.some((p) => p.index === k)) continue;
+      this._suivi.delete(k);
+      this.ecartees.delete(k);
+    }
     for (const p of vues) {
       const s = this._suivi.get(p.index) ?? { tenu: false, lache: -Infinity, demande: false };
       const tenu = p.buttons.some((b) => b.pressed);
       // C'est le relâchement qui compte : un appareil au bouton bloqué ne prend jamais de place.
       if (s.tenu && !tenu) {
         s.lache = t;
-        s.demande = !prises().includes(p.index);
+        s.demande = !prises().includes(p.index) && !this.ecartees.has(p.index);
       }
       s.tenu = tenu;
       this._suivi.set(p.index, s);
@@ -75,6 +100,7 @@ export class Input {
     for (const p of demandes) {
       const s = this._suivi.get(p.index);
       s.demande = false;
+      if (this.ecartees.has(p.index)) continue;
       const pris = prises();
       if (pris.some((k) => Math.abs(this._suivi.get(k).lache - s.lache) < DOUBLE)) continue;
       const i = this.solo || !this.manette(0) ? 0 : this.manette(1) ? -1 : 1;
@@ -170,13 +196,18 @@ export class Input {
 
   /** Vibration de la manette i (avenant L3) : force de 0 à 1, durée en millisecondes. Sans effet si elle ne vibre pas. */
   vibrer(i, force, ms) {
-    if (!this.vibre) return;
-    const act = this.manette(i)?.vibrationActuator;
+    const pad = this.vibre && this.manette(i);
+    if (pad) this.vibrerManette(pad.index, force, ms);
+  }
+
+  /** Vibration d'une manette par son emplacement, qu'elle ait un joueur ou non (essai sur la page « Manettes »). */
+  vibrerManette(index, force, ms) {
+    const act = this.liste().find((p) => p.index === index)?.vibrationActuator;
     if (!act?.playEffect) return;
     act.playEffect('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: Math.min(1, force * 1.4) }).catch(() => {});
   }
 
   padCount() {
-    return manettes().filter((p) => p && p.connected).length;
+    return this.liste().length;
   }
 }

@@ -65,7 +65,7 @@
 
 
 ## 2026-12-29 — nuage — Deux manettes : le joueur 2 sans commandes
-- Fait : manettes attribuées à l'appui sur un bouton (`Input.attribuer`), plus par l'emplacement du navigateur ; manette vue deux fois écartée ; places gardées par « Rejouer » ; Start reprend le match en pause.
+- Fait : manettes attribuées à l'appui sur un bouton (`Input.attribuer`), plus par l'emplacement du navigateur ; manette vue deux fois écartée ; places gardées ; page « Manettes » (connexion, essai, attribution) avant un match à deux ; Start reprend le match en pause.
 - État : partiel — essayé avec des manettes simulées seulement ; cause exacte chez Thibault supposée (emplacement 2 pris par un appareil fantôme ou un double).
-- Fichiers : src/input/input.js, src/main.js, src/ui/controls.js, tests/manettes.test.js.
+- Fichiers : src/input/input.js, src/main.js, src/ui/controls.js, src/ui/manettes.js, tests/manettes.test.js.
 - Prochaine étape : Thibault essaie avec ses deux manettes.

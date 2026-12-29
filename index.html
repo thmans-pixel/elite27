@@ -41,7 +41,7 @@
       <div id="help"></div>
       <div id="replay" hidden>Ralenti <small></small></div>
       <div id="fps" hidden></div>
-      <div id="pause" hidden><div>Pause</div><small>Échap ou Start pour reprendre</small><button id="pauseResume">Reprendre</button><button id="pausePuck" hidden>Nouveau palet</button><button class="pleinEcran ghost" hidden>Plein écran</button><button id="pauseControls" class="ghost">Commandes</button><button id="pauseNames" class="ghost"></button><button id="pauseQuality" class="ghost"></button><button id="pauseReactions" class="ghost" hidden></button><button id="pauseQuit" class="ghost" hidden>Quitter la partie</button><button id="pauseMenu" class="ghost" hidden>Retour au menu</button></div>
+      <div id="pause" hidden><div>Pause</div><small>Échap ou Start pour reprendre</small><button id="pauseResume">Reprendre</button><button id="pausePuck" hidden>Nouveau palet</button><button class="pleinEcran ghost" hidden>Plein écran</button><button id="pauseControls" class="ghost">Commandes</button><button id="pauseManettes" class="ghost">Manettes</button><button id="pauseNames" class="ghost"></button><button id="pauseQuality" class="ghost"></button><button id="pauseReactions" class="ghost" hidden></button><button id="pauseQuit" class="ghost" hidden>Quitter la partie</button><button id="pauseMenu" class="ghost" hidden>Retour au menu</button></div>
       <div id="netRoom" hidden></div>
       <div id="netInfo" hidden></div>
       <div id="reacts"></div>
@@ -131,7 +131,7 @@
         </div>
         <p class="keys" id="padInfo"></p>
         <p id="menuError" hidden></p>
-        <button id="play">Jouer <kbd>Entrée</kbd></button><button id="seasonBtn" class="ghost">Saison</button><button id="drillBtn" class="ghost">Entraînement</button><button id="refBtn" class="ghost">Arbitrer</button><button class="pleinEcran ghost" hidden>Plein écran</button><button id="onlineBtn" class="ghost">Jouer en ligne</button><button id="controlsBtn" class="ghost">Commandes</button>
+        <button id="play">Jouer <kbd>Entrée</kbd></button><button id="seasonBtn" class="ghost">Saison</button><button id="drillBtn" class="ghost">Entraînement</button><button id="refBtn" class="ghost">Arbitrer</button><button class="pleinEcran ghost" hidden>Plein écran</button><button id="onlineBtn" class="ghost">Jouer en ligne</button><button id="controlsBtn" class="ghost">Commandes</button><button id="manettesBtn" class="ghost">Manettes</button>
         <p class="keys" id="aideEcran" hidden>Pour jouer en plein écran sur iPhone : touche <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>, et ouvre le jeu depuis son icône.</p>
         <p class="keys" id="seasonHint"></p>
         <p class="keys"><button id="seasonLoadMenu" class="ghost">Charger une saison sauvegardée</button> <span id="seasonLoadMsg"></span></p>
@@ -147,6 +147,18 @@
         <div id="controlsTabs" class="opt"><button data-v="pad">Manette</button><button data-v="k1">Clavier joueur 1</button><button data-v="k2">Clavier joueur 2</button></div>
         <div id="controlsBody"></div>
         <div id="seasonActions"><button id="controlsClose">Fermer</button></div>
+      </div>
+    </div>
+
+    <div id="manettes" hidden>
+      <div class="card wide">
+        <p class="tag">Vérifier avant de jouer</p>
+        <h2>Manettes</h2>
+        <p id="manettesEtat"></p>
+        <div id="manettesJoueurs"></div>
+        <div id="manettesListe"></div>
+        <p class="keys">Le navigateur ne voit une manette qu'après un appui sur un de ses boutons. Bouge le stick et presse les boutons : ils s'allument sur la bonne manette. Un joueur sans manette joue au clavier.</p>
+        <button id="manettesPlay">Jouer <kbd>Entrée</kbd></button><button id="manettesClose" class="ghost">Fermer</button>
       </div>
     </div>
 
