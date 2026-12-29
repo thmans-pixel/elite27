@@ -135,6 +135,12 @@
           ['regard à gauche', { look: { yaw: 0.7, pitch: -0.2 } }],
           ['regard à droite, en patinant', { vx: 6, phase: 1.6, look: { yaw: -0.7, pitch: -0.2 } }],
           ['arrêt, palet', { puck: true }],
+          // Avenant M2, étape 2 : cycles de Blender (24 et suivants), avec les transitions `de` et `vers`.
+          ['croisé à gauche', { vx: 6, turn: -4.5, phase: 1.6 }],
+          ['porteur, croisé à droite', { vx: 6, turn: 4.5, puck: true, phase: 1.6 }],
+          ['porteur en sprint', { vx: 9, puck: true, phase: 3.2 }],
+          ['tir en patinant', { vx: 6, shot: 0.4, phase: 1.6 }],
+          ['passe en patinant', { vx: 6, pass: 0.4, phase: 3.2 }],
         ],
         // Gardien seul, pour contrôler ses transitions (avenant M1).
         gardien: [

@@ -413,7 +413,8 @@ export function poseFigure(fig, s) {
   const lat = (-s.vx * sf + s.vy * cf) / scale;
   const toLocal = (wx, wy, out) => out.set(((wx - s.x) * cf + (wy - s.y) * sf) / scale, 0, (-(wx - s.x) * sf + (wy - s.y) * cf) / scale);
 
-  u.phase += speed * dt * 1.25;
+  // Avec les cycles de Blender (avenant M2), un tour de foulée couvre la distance pour laquelle les patins sont dessinés.
+  u.phase += u.cycle ? Math.min(14, speed / scale) * dt * ((2 * Math.PI) / u.cycle.dist) : speed * dt * 1.25;
   const stride = Math.min(1, speed / 5) * (u.referee ? 0.45 : 1) * (1 - (u.skid ?? 0)); // l'arbitre patine sans forcer ; en dérapage, plus de foulée
   const charge = s.charge ?? 0;
   // Animation enregistrée : on en tire la hauteur du bassin, l'inclinaison du buste, les pieds et les mains.
@@ -468,6 +469,28 @@ export function poseFigure(fig, s) {
   const carve = clamp((s.turn ?? 0) * (speed / scale) * (0.018 + 0.009 * (1 - gk)), -(0.36 + 0.25 * (1 - gk)), 0.36 + 0.25 * (1 - gk));
   u.carve = (u.carve ?? 0) + (carve - (u.carve ?? 0)) * k(8);
   const tight = u.referee ? 0 : Math.min(1, Math.abs(u.carve) / 0.61);
+  if (u.model?.cycles) {
+    // Couche de base (avenant M2) : quel cycle de patinage joue, et avec quel poids par-dessus la pose calculée.
+    // Rien à l'arrêt, en dérapage, en charge, à genou ou au sol ; `port` rend les bras à la pose calculée, qui tient
+    // la palette sur le palet ; `croise` est signé comme le virage (positif : vers la droite du joueur).
+    const c = (u.cycle ??= { w: 0, sprint: 0, arr: 0, croise: 0, port: 0, charge: 0, penche: 0, engage: 0, dist: 5 });
+    const v = speed / scale;
+    c.charge += ((s.check ? 1 : 0) - c.charge) * k(10);
+    c.port += ((s.puck ? 1 : 0) - c.port) * k(14);
+    // Au-delà de 14 m/s, ce n'est plus du patinage : le jeu replace le joueur pour une remise en jeu.
+    const roule = s.sit || C || v > 14 ? 0 : ease(clamp((v - 1) / 2, 0, 1));
+    c.roule = (c.roule ?? 0) + (roule - (c.roule ?? 0)) * k(10);
+    c.w = c.roule * (1 - u.skid) * (1 - kneel) * (1 - fall) * (1 - down) * (1 - c.charge);
+    if (c.w < 0.002) c.w = 0;
+    c.sprint = clamp((v - 5) / 2.5, 0, 1);
+    c.arr = ease(backK);
+    c.croise += (Math.sign(u.carve) * clamp((Math.abs(u.carve) - 0.22) * 4, 0, 1) * (1 - c.arr) - c.croise) * k(8);
+    const x = Math.abs(c.croise);
+    // Plus vite que l'allure prévue par Blender, la foulée s'allonge au lieu de s'emballer.
+    const long = (d, allure) => d * Math.max(1, v / allure);
+    c.dist = long(5 + 0.25 * c.sprint, 7.5) * (1 - x) + long(4.5, 5) * x;
+    c.dist += (long(4, 4) - c.dist) * c.arr;
+  }
   // Bassin : 90 % de la hauteur debout au repos, 80 % à pleine vitesse, 75 % dans un virage serré (avenant K).
   // Avenant L2 : à l'arrêt, le patineur attend en position de hockeyeur, genoux fléchis (89 %), pas debout.
   const hipSkater = (u.referee ? 0.95 : 0.95 - 0.06 * (1 - stride)) - 0.11 * stride - 0.05 * tight - 0.1 * charge - lowered;
@@ -536,6 +559,11 @@ export function poseFigure(fig, s) {
   if (pin + slump > 0) rollTarget = (R.side || 1) * (0.3 * pin + 0.12 * slump);
   if (C) rollTarget = rollTarget + (Math.atan2(_spine.z, Math.hypot(_spine.x, _spine.y)) - rollTarget) * cw;
   u.roll += (clamp(rollTarget, C ? -1.5 : -0.7, C ? 1.5 : 0.7) - u.roll) * k(C ? 30 : 8);
+  if (u.cycle) {
+    // Les croisés contiennent déjà 25° d'inclinaison : seul le reste du virage est ajouté.
+    u.cycle.penche = u.roll - u.cycle.croise * 0.436;
+    u.cycle.engage = clamp((u.acc ?? 0) * 0.011, -0.12, 0.13) * vivant * (s.back ? -1 : 1);
+  }
   _pelvis.set(-0.1 * Math.sin(u.lean) * (1 - cw) + _clip.bassin.x * cw, u.hipH * Math.cos(u.roll * (1 - cw)), u.hipH * Math.sin(u.roll) * (1 - cw) + _clip.bassin.z * cw);
   u.upper.position.copy(_pelvis);
   // Le buste tourne vers la crosse à l'armé, puis se déroule vers la cible au tir.
@@ -807,6 +835,19 @@ export function poseFigure(fig, s) {
     _t.subVectors(st.top, top.sh);
     const reach = (D.arm + D.fore) * 0.97;
     if (_t.length() > reach) st.top.copy(top.sh).addScaledVector(_t.normalize(), reach);
+    if (!u.goalie && !oneHand && fall < 0.3 && kneel < 0.01) {
+      // Palet tout près, ou qui vient de partir : la main du haut ne se replie pas contre l'épaule (le coude se retournait d'une image à
+      // l'autre) ; elle s'écarte devant le buste, à une longueur de crosse de la palette.
+      for (let n = 0; n < 4; n++) {
+        _t.subVectors(st.top, top.sh);
+        const d = _t.length();
+        if (d >= 0.3) break;
+        _t.addScaledVector(_t2.set(0.8, -0.35, -0.5), 0.3 - d + 0.02);
+        st.top.copy(top.sh).addScaledVector(_t.normalize(), 0.31);
+        _h.subVectors(st.top, st.tip).normalize();
+        st.top.copy(st.tip).addScaledVector(_h, st.len);
+      }
+    }
     _h.subVectors(st.tip, st.top).normalize();
     st.heel.copy(st.top).addScaledVector(_h, st.len);
     if (st.heel.y < 0.03) st.heel.y = 0.03;
@@ -902,7 +943,7 @@ export function poseFigure(fig, s) {
 
   u.look = s.look ?? null;
   // Tête d'aplomb (avenant L2) : dans un virage ou un dérapage, elle ne se couche pas autant que le corps.
-  if (!u.goalie && !C && fall < 0.05 && Math.abs(u.roll) > 0.03) u.look = { yaw: u.look?.yaw ?? 0, pitch: u.look?.pitch ?? 0, roll: -u.roll * 0.55 };
+  if (!u.goalie && !C && fall < 0.05 && Math.abs(u.roll) > 0.03) u.look = { yaw: u.look?.yaw ?? 0, pitch: u.look?.pitch ?? 0, roll: -(u.roll + ((u.cycle?.penche ?? u.roll) - u.roll) * (u.cycle?.w ?? 0)) * 0.55 };
   // gardien : regard vers le palet { yaw, pitch }, posé sur le cou et la tête
   u.anim = s.anim ?? null; // geste enregistré (modèles de Blender) : { name, t, w, full }
   if (u.model) u.model.drive(u);

@@ -41,3 +41,10 @@
 - Fichiers : src/render/view.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
 - Piège : la logique fige `p.save` aux arrêts de jeu ; tout geste calé dessus se fige aussi (d'où l'horloge `ge.arr`).
 - Prochaine étape : étape 2, cycles de patinage (deux couches dans `drive`).
+
+## 2026-12-29 — PC Bazzite — [claude] Avenant M2 : branchement, étape 2 (cycles de patinage)
+- Fait : croisière, sprint, arrière et croisés Blender sur les joueurs ; foulée calée sur la distance parcourue ; crosse et mains recalées (palette au sol, main du haut écartée de l'épaule).
+- État : étape 2 acceptée — 161 tests, simulation identique à main, 60 images/s ; ripage médian en croisière 0,11 m/s contre 1,89 ; partie en ligne à deux et téléphone pas essayés.
+- Fichiers : src/render/perso.js, src/render/figures.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : aux remises en jeu les joueurs sont replacés à plus de 100 m/s ; au-delà de 14 m/s le cycle est éteint.
+- Prochaine étape : étape 3, départ, freinages et pivots.

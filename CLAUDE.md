@@ -42,6 +42,10 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   `perso.js` et `model.js`). Affichage seulement : la logique et le rayon des virages ne changent pas.
 - Postures (avenant L2) : en dérapage, `poseFigure` tourne le corps en travers de la course (`face` local, `u.skidSide`) ;
   patinage arrière dans `u.backK` ; regard des patineurs dans `drawPlayers` (`ge.lk`), tête d'aplomb par `look.roll`.
+- Cycles de patinage (avenant M2) : `poseFigure` choisit les poids (`u.cycle` : allure, arrière, croisé, porteur) et cale
+  `u.phase` sur la distance ; `drive` les superpose à la pose calculée (`bassinCycle`, `jambeCycle`, `crosseCycle`), puis
+  recalcule jambes et bras pour garder les patins sur la piste et les mains sur le manche. Le porteur garde les bras
+  calculés. Patineurs de Blender seulement.
 - Transitions (avenant M1) : `inertie` (perso.js, fin de `drive`) garde l'écart entre la pose de l'image précédente et
   la nouvelle quand le geste change de nom (ou sur `u.saut`), et le résorbe en 0,1 à 0,22 s ; `drive` remet tous les os
   au repos avant de poser quoi que ce soit. Buste vivant, dérapage en deux temps (`skidFeet`) et suivi des patins

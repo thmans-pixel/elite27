@@ -224,6 +224,10 @@ const G_CROSSE = new THREE.Matrix4()
   .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
 // Crosse du patineur dans le repère de Prop_MainGauche : retournée, le manche part vers la main du bas.
 const P_CROSSE = new THREE.Matrix4().makeRotationZ(Math.PI);
+const Q_CROSSE = new THREE.Quaternion().setFromRotationMatrix(P_CROSSE);
+const DOS = ['Spine', 'Spine1', 'Spine2'];
+// Os mélangés par les cycles de patinage ; les doigts gardent la prise du manche.
+const OS_CYCLE = ['Hips', ...DOS, 'Neck', 'Head', 'Prop_MainGauche', ...['Left', 'Right'].flatMap((c) => ['UpLeg', 'Leg', 'Foot', 'Shoulder', 'Arm', 'ForeArm', 'Hand'].map((n) => c + n))];
 const BRAS = ['Left', 'Right']; // indice 0 de la figurine : son côté gauche (z négatif)
 
 /**
@@ -277,6 +281,18 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     return out;
   };
   const _lp = new THREE.Vector3();
+  /** Valeur d'une piste de cycle ; tour de 0 à 1. Les images sont régulières : pas de recherche. */
+  const lireTour = (track, tour, out, n) => {
+    const N = track.times.length - 1;
+    const x = tour * N;
+    const i = Math.min(N, Math.floor(x));
+    const j = Math.min(N, i + 1);
+    if (n === 4) return out.copy(qa.fromArray(track.values, i * 4)).slerp(qb.fromArray(track.values, j * 4), x - i);
+    return out.fromArray(track.values, i * 3).lerp(_lp.fromArray(track.values, j * 3), x - i);
+  };
+  // Cycles de patinage (avenant M2) : patineurs seulement.
+  const CYCLES = ['Patinage_Cycle', 'Sprint_Cycle', 'Patinage_Arriere_Cycle', 'Croise_Gauche', 'Croise_Droite'];
+  const cycles = kind === 'joueur' && CYCLES.every((n) => clips[n]) ? clips : null;
 
   // Squelette au repos, mesuré dans le repère de la figurine (face vers +x) : le modèle regarde vers +z.
   const sonde = new THREE.Group();
@@ -487,7 +503,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     // suit l'avant-bras. Résultat dans qBras, qAvant, qMain.
     const qBras = new THREE.Quaternion(), qAvant = new THREE.Quaternion(), qMain = new THREE.Quaternion();
     const bA = new THREE.Vector3(), bF = new THREE.Vector3(), bN = new THREE.Vector3(), bB = new THREE.Vector3();
-    const bEl = new THREE.Vector3(), bHa = new THREE.Vector3(), bS = new THREE.Vector3(), bT = new THREE.Vector3(), bPt = new THREE.Vector3();
+    const bSh = new THREE.Vector3(), bEl = new THREE.Vector3(), bHa = new THREE.Vector3(), bS = new THREE.Vector3(), bT = new THREE.Vector3(), bPt = new THREE.Vector3();
     const versPli = (name, d, n, k, out) => {
       out.setFromUnitVectors(D0[name], d).multiply(rest[name].q);
       if (k <= 0) return out;
@@ -526,6 +542,172 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       el.copy(sh).addScaledVector(bA, a).addScaledVector(bF, h);
     };
 
+    /**
+     * Cycles de patinage (avenant M2), couche de base sous les gestes : mélange les cycles de Blender selon `u.cycle` et
+     * en tire, dans le repère de la figurine, le bassin, les jambes, les mains et la crosse (Y), plus la rotation locale
+     * des os du haut du corps (Y.l). Ce n'est pas encore la pose : `drive` y replace les patins sur la piste et les
+     * mains sur le manche, car le virage penche le corps et un tir tourne le bassin.
+     */
+    const pq = () => ({ q: new THREE.Quaternion(), p: new THREE.Vector3() });
+    const Y = !cycles ? null : { l: Object.fromEntries(OS_CYCLE.map((n) => [n, new THREE.Quaternion()])), hanche: pq(), propP: new THREE.Vector3(), jambes: BRAS.map(() => ({ haut: pq(), bas: pq(), pied: pq() })), crosse: pq(), prises: BRAS.map(() => pq()), talon: 0 };
+    const yq = new THREE.Quaternion(), yq2 = new THREE.Quaternion(), yp = new THREE.Vector3(), yp2 = new THREE.Vector3();
+    const Ma2 = pq(), Pc = pq(), Cl = pq(), Br = pq(), Av = pq(), Ma = pq(), CR = pq(), Cc = pq();
+    /** Enfant d'un os connu : q local et position de repos. */
+    const suite = (par, nom, l, out, pos = local0[nom]) => {
+      yp.copy(pos).applyQuaternion(par.q).add(par.p);
+      out.q.copy(par.q).multiply(l);
+      out.p.copy(yp);
+      return out;
+    };
+    const melange = (nom, prop, c, tour, out, n) => {
+      const lit = (clip, o) => {
+        const tr = cycles[clip].os.get(nom)[prop];
+        return lireTour(tr, tour, o, n);
+      };
+      const x = Math.abs(c.croise);
+      const vers = (clip, k) => {
+        if (k <= 0.001) return;
+        if (n === 4) out.slerp(lit(clip, yq2), k);
+        else out.lerp(lit(clip, yp2), k);
+      };
+      lit('Patinage_Cycle', out);
+      vers('Sprint_Cycle', x > 0.999 || c.arr > 0.999 ? 0 : c.sprint);
+      vers(c.croise > 0 ? 'Croise_Droite' : 'Croise_Gauche', x);
+      vers('Patinage_Arriere_Cycle', c.arr);
+      return out;
+    };
+    function cycle(u) {
+      const c = u.cycle;
+      // Image 0 des cycles : patin gauche au bout de sa poussée, soit un quart de tour de la foulée calculée.
+      const f = u.phase / (2 * Math.PI) - 0.25;
+      const tour = f - Math.floor(f);
+      for (const n of OS_CYCLE) melange(n, 'q', c, tour, Y.l[n], 4);
+      melange('Hips', 'p', c, tour, Y.hanche.p, 3).applyQuaternion(armQ).add(armP);
+      Y.hanche.q.copy(armQ).multiply(Y.l.Hips);
+      BRAS.forEach((b, i) => {
+        const J = Y.jambes[i];
+        suite(Y.hanche, `${b}UpLeg`, Y.l[`${b}UpLeg`], J.haut);
+        suite(J.haut, `${b}Leg`, Y.l[`${b}Leg`], J.bas);
+        suite(J.bas, `${b}Foot`, Y.l[`${b}Foot`], J.pied);
+      });
+      // Haut du corps du cycle, sans le virage : place de la crosse et des mains sur elle.
+      Pc.q.copy(Y.hanche.q);
+      Pc.p.copy(Y.hanche.p);
+      for (const n of DOS) suite(Pc, n, Y.l[n], Pc);
+      melange('Prop_MainGauche', 'p', c, tour, Y.propP, 3);
+      BRAS.forEach((b, i) => {
+        suite(Pc, `${b}Shoulder`, Y.l[`${b}Shoulder`], Cl);
+        suite(Cl, `${b}Arm`, Y.l[`${b}Arm`], Br);
+        suite(Br, `${b}ForeArm`, Y.l[`${b}ForeArm`], Av);
+        suite(Av, `${b}Hand`, Y.l[`${b}Hand`], Ma);
+        if (i === 0) {
+          suite(Ma, 'Prop_MainGauche', Y.l.Prop_MainGauche, Y.crosse, Y.propP);
+          Y.crosse.q.multiply(Q_CROSSE);
+        }
+        dans(Y.crosse, Ma, Y.prises[i]);
+      });
+    }
+    /** b dans le repère de a. */
+    const dans = (a, b, out) => {
+      yq.copy(a.q).invert();
+      out.p.copy(b.p).sub(a.p).applyQuaternion(yq);
+      out.q.copy(yq).multiply(b.q);
+      return out;
+    };
+    /** Os d'un cycle ramené, au plus court, sur la direction `d` ; `penche` : la rotation du corps déjà appliquée. */
+    const redresse = (nom, qCycle, d, out) => {
+      _d.copy(D0[nom]).applyQuaternion(yq.copy(rest[nom].q).invert()).applyQuaternion(qCycle);
+      return out.setFromUnitVectors(_d, d).multiply(qCycle);
+    };
+    const hj = new THREE.Vector3(), gj = new THREE.Vector3(), cj = new THREE.Vector3(), dj = new THREE.Vector3(), qPenche = new THREE.Quaternion(), qPatin = new THREE.Quaternion(), qa1 = new THREE.Quaternion(), qa2 = new THREE.Quaternion(), qa3 = new THREE.Quaternion();
+    const H = pq();
+    /** Bassin : celui de la pose calculée glisse vers celui du cycle, penché avec le virage (dans tmpQ et tmpP). */
+    function bassinCycle(u, w) {
+      cycle(u);
+      const c = u.cycle;
+      qPenche.setFromAxisAngle(AXE_X, c.penche);
+      H.p.copy(Y.hanche.p).applyQuaternion(qPenche);
+      H.q.setFromAxisAngle(AXE_Z, -c.engage).premultiply(qPenche).multiply(Y.hanche.q);
+      tmpQ.slerp(H.q, w);
+      tmpP.lerp(H.p, w);
+    }
+    /** Jambe : patin du cycle posé sur la piste, genou du même côté que dans Blender, hanche là où est le bassin. */
+    function jambeCycle(u, L, i, hips, w) {
+      const b = BRAS[i];
+      const J = Y.jambes[i];
+      const c = u.cycle;
+      hj.copy(local0[`${b}UpLeg`]).applyQuaternion(hips.q).add(hips.p).sub(L.hip).multiplyScalar(w).add(L.hip);
+      cj.copy(J.pied.p);
+      cj.z += 0.25 * Y.hanche.p.y * Math.sin(c.penche); // comme la pose calculée : les patins suivent un peu le corps
+      cj.lerp(L.foot, 1 - w);
+      gj.copy(J.bas.p).applyQuaternion(qPenche).lerp(L.kneeP, 1 - w);
+      // Hors de portée : le patin se rapproche à plat, il ne quitte pas la piste.
+      const max = 0.985 * (dims.thigh + dims.shin);
+      const dy = hj.y - cj.y;
+      const plat = Math.hypot(cj.x - hj.x, cj.z - hj.z);
+      if (Math.hypot(plat, dy) > max && plat > 1e-4) {
+        const f = Math.sqrt(Math.max(0, max * max - dy * dy)) / plat;
+        cj.x = hj.x + (cj.x - hj.x) * f;
+        cj.z = hj.z + (cj.z - hj.z) * f;
+      }
+      coude(hj, gj, cj, dims.thigh, dims.shin);
+      const os2 = (nom, de, a, qCycle, parent) => {
+        dj.subVectors(a, de).normalize();
+        qa1.setFromUnitVectors(D0[nom], dj).multiply(rest[nom].q);
+        redresse(nom, qa2.copy(qPenche).multiply(qCycle), dj, qa3);
+        return put(nom, parent, qa1.slerp(qa3, w), de);
+      };
+      const cuisse = os2(`${b}UpLeg`, hj, gj, J.haut.q, hips);
+      const tibia = os2(`${b}Leg`, gj, cj, J.bas.q, cuisse);
+      qPatin.setFromEuler(_e.set(L.tilt ?? 0, L.yaw, 0, 'YXZ')).multiply(rest[`${b}Foot`].q);
+      qa1.setFromAxisAngle(AXE_X, c.penche * 0.7).multiply(J.pied.q);
+      put(`${b}Foot`, tibia, qPatin.slerp(qa1, w), cj);
+    }
+    /** Dos, cou et tête : rotations locales du cycle. Rend la place des clavicules dans `Pc`. */
+    function dosCycle(hips, w) {
+      Pc.q.copy(hips.q);
+      Pc.p.copy(hips.p);
+      for (const n of DOS) {
+        os[n].quaternion.slerp(Y.l[n], w);
+        suite(Pc, n, os[n].quaternion, Pc);
+      }
+      for (const n of ['Neck', 'Head', 'LeftShoulder', 'RightShoulder']) os[n].quaternion.slerp(Y.l[n], w);
+    }
+    /**
+     * Crosse : de sa place calculée vers celle du cycle, puis inclinée pour que le talon garde sa hauteur sur la piste
+     * quand le corps se penche. Les mains sont ensuite posées dessus (brasCycle).
+     */
+    function crosseCycle(st, w) {
+      st.mesh.matrix.decompose(sp, sq, ss);
+      Cc.p.copy(sp);
+      Cc.q.copy(sq);
+      CR.p.copy(Cc.p);
+      CR.q.copy(Cc.q);
+      if (w <= 0) return;
+      // Le manche accompagne le bassin réel : sa place dans le repère du bassin du cycle est gardée.
+      dans(Y.hanche, Y.crosse, Br);
+      Av.p.copy(Br.p).applyQuaternion(W.Hips.q).add(W.Hips.p);
+      Av.q.copy(W.Hips.q).multiply(Br.q);
+      CR.p.lerp(Av.p, w);
+      CR.q.slerp(Av.q, w);
+      // Point le plus bas de la palette ramené sur la piste (deux passes suffisent), en pivotant autour de la main.
+      for (let n = 0; n < 2 && st.model.lame; n++) {
+        let bas = null;
+        for (const pt of st.model.lame) {
+          yp.copy(pt).multiply(ss).applyQuaternion(CR.q);
+          if (!bas || yp.y < bas.y) bas = yp2.copy(yp);
+        }
+        const plat = Math.hypot(bas.x, bas.z) || 1e-4;
+        const long = Math.hypot(plat, bas.y);
+        const vy = Math.max(-0.999, Math.min(0.999, (0.012 - CR.p.y) / long));
+        const h = Math.sqrt(1 - vy * vy) / plat;
+        dj.copy(bas).divideScalar(long);
+        yp.set(bas.x * h, vy, bas.z * h);
+        CR.q.premultiply(yq2.copy(ID).slerp(yq.setFromUnitVectors(dj, yp), w));
+      }
+      st.mesh.matrix.compose(CR.p, CR.q, ss);
+    }
+
     /** Pose les os d'après les articulations calculées par poseFigure (u = userData de la figurine). */
     function drive(u) {
       UPQ.copy(u.upper.quaternion);
@@ -541,6 +723,9 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       // Bassin : le milieu des hanches du modèle vient sur le bassin de la figurine.
       tmpQ.copy(UPQ).multiply(rest.Hips.q);
       tmpP.copy(rest.Hips.p).sub(hanches).applyQuaternion(UPQ).add(u.upper.position);
+      const cw = cycles && u.cycle ? u.cycle.w : 0; // poids du cycle de patinage (avenant M2)
+      const cb = cw > 0 ? cw * (1 - u.cycle.port) : 0; // celui de ses bras
+      if (cw > 0) bassinCycle(u, cw);
       if (clip?.os.get('Hips')) {
         // Geste enregistré : le bassin prend son inclinaison ; pour un geste du corps entier (chute), sa hauteur aussi.
         // Le déplacement horizontal de l'animation est laissé de côté : c'est le match qui place le joueur.
@@ -566,7 +751,12 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       tmpQ.copy(UPQ).multiply(_q.setFromEuler(_e.set(0, 0, u.headPivot.rotation.z))).multiply(rest.Head.q);
       const hw = rigid('Head', hips, 'Hips');
       put('Head', neck, tmpQ, tmpP.copy(hw.p));
+      if (cw > 0) {
+        dosCycle(hips, cw);
+        if (u.stick?.mesh) crosseCycle(u.stick, cb);
+      }
       u.legs.forEach((L, i) => {
+        if (cw > 0) return jambeCycle(u, L, i, hips, cw);
         const c = BRAS[i];
         const thigh = aim(`${c}UpLeg`, hips, L.hip, L.kneeP);
         const shin = (gardien ? aimFacing : aim)(`${c}Leg`, thigh, L.kneeP, L.foot);
@@ -577,10 +767,18 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       });
       u.arms.forEach((A, i) => {
         const c = BRAS[i];
-        const clav = rigid(`${c}Shoulder`, hips, 'Hips');
+        let clav;
+        const sh = bSh.copy(A.sh);
         bEl.copy(A.el);
         bHa.copy(A.ha);
-        bras(c, A.sh, bEl, bHa);
+        if (cw > 0) {
+          // L'épaule est là où le dos du cycle la porte ; le coude suit, la main reste où la pose calculée la veut.
+          clav = suite(Pc, `${c}Shoulder`, os[`${c}Shoulder`].quaternion, cell(`${c}Shoulder`));
+          sh.copy(local0[`${c}Arm`]).applyQuaternion(clav.q).add(clav.p);
+          bEl.add(sh).sub(A.sh);
+          coude(sh, bEl, bHa, dims.arm, dims.fore);
+        } else clav = rigid(`${c}Shoulder`, hips, 'Hips');
+        bras(c, sh, bEl, bHa);
         // Main sur le manche : elle le serre (paume sur le manche, comme dans Blender), le poignet se décale
         // d'autant et le coude suit.
         const st = u.stick;
@@ -592,7 +790,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
           bS.divideScalar(l);
           const t = Math.min(l, Math.max(0, bT.subVectors(A.ha, st.top).dot(bS)));
           bPt.copy(st.top).addScaledVector(bS, t);
-          serre = bPt.distanceTo(A.ha) < 0.08;
+          serre = bPt.distanceTo(A.ha) < 0.13; // la cible du poignet est déjà reculée de 8,5 cm vers l'épaule
           for (let k = 0; serre && k < 3; k++) {
             // La main tourne pour que le manche passe dans la paume ; le poignet ne se casse pas (60 degrés au plus).
             bT.copy(pr.axe).applyQuaternion(qMain);
@@ -602,12 +800,37 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
             qMain.premultiply(_q);
             if (k === 2) break;
             bHa.copy(bPt).sub(bT.copy(pr.pt).applyQuaternion(qMain));
-            coude(A.sh, bEl, bHa, dims.arm, dims.fore);
+            coude(sh, bEl, bHa, dims.arm, dims.fore);
             tmpQ.copy(qMain);
-            bras(c, A.sh, bEl, bHa);
+            bras(c, sh, bEl, bHa);
           }
         }
-        const arm = put(`${c}Arm`, clav, qBras, A.sh);
+        if (cb > 0) {
+          // Vers les bras du cycle : la main garde sa prise sur le manche, là où il est maintenant ; le bras la rejoint.
+          Ma.p.copy(bHa);
+          Ma.q.copy(qMain);
+          dans(Cc, Ma, Ma2);
+          Ma2.p.lerp(Y.prises[i].p, cb);
+          Ma2.q.slerp(Y.prises[i].q, cb);
+          bHa.copy(Ma2.p).applyQuaternion(CR.q).add(CR.p);
+          qMain.copy(CR.q).multiply(Ma2.q);
+          suite(clav, `${c}Arm`, Y.l[`${c}Arm`], Br);
+          suite(Br, `${c}ForeArm`, Y.l[`${c}ForeArm`], Av);
+          if (i === 1 && u.cycle.arr > 0) {
+            // En arrière, la main du bas a lâché le manche.
+            suite(Av, `${c}Hand`, Y.l[`${c}Hand`], Ma);
+            bHa.lerp(Ma.p, u.cycle.arr * cb);
+            qMain.slerp(Ma.q, u.cycle.arr * cb);
+          }
+          bEl.lerp(Av.p, cb);
+          coude(sh, bEl, bHa, dims.arm, dims.fore);
+          qa1.copy(qMain);
+          bras(c, sh, bEl, bHa);
+          qMain.copy(qa1);
+          qBras.slerp(redresse(`${c}Arm`, Br.q, dj.subVectors(bEl, sh).normalize(), qa2), cb);
+          qAvant.slerp(redresse(`${c}ForeArm`, Av.q, dj.subVectors(bHa, bEl).normalize(), qa2), cb);
+        }
+        const arm = put(`${c}Arm`, clav, qBras, sh);
         const fore = put(`${c}ForeArm`, arm, qAvant, bEl);
         put(`${c}Hand`, fore, qMain, bHa);
       });
@@ -720,7 +943,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     const cm = new THREE.Matrix4();
 
     // Le numéro et le nom sont dans la texture de la tenue : la figurine n'a pas à poser les siens.
-    return { mesh, bones: [], dims, drive, numeros: true, equipe: gardien, backX: 0, chestX: 0, numY: 0 };
+    return { mesh, bones: [], dims, drive, numeros: true, cycles: !!cycles, equipe: gardien, backX: 0, chestX: 0, numY: 0 };
   }
 
   return { instantiate, prepare, dims, clips: Object.fromEntries(Object.entries(clips).map(([k, v]) => [k, v.duration])) };
@@ -756,6 +979,27 @@ export async function loadStick(gardien = false) {
     }
   });
   const rig = stickRig(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, bas, 0), tip, 1, false);
+  // Points extrêmes de la palette (le plus loin dans chaque direction) : de quoi trouver vite celui qui touche la piste.
+  const lame = [];
+  for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+    let best = -Infinity;
+    const pt = new THREE.Vector3();
+    src.traverse((o) => {
+      if (!o.isMesh || (!x && !y && !z)) return;
+      const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m);
+        if (v.y > bas + 0.15) continue;
+        const s = v.x * x + v.y * y + v.z * z;
+        if (s > best) {
+          best = s;
+          pt.copy(v);
+        }
+      }
+    });
+    if (best > -Infinity) lame.push(pt);
+  }
   function instantiate() {
     const mesh = new THREE.Group();
     const o = src.clone(true);
@@ -767,7 +1011,7 @@ export async function loadStick(gardien = false) {
     mesh.matrixAutoUpdate = false;
     return mesh;
   }
-  return { instantiate, place: rig.place };
+  return { instantiate, place: rig.place, lame };
 }
 
 /** Décor de Blender : la salle, la cage et le palet. Chaque pièce manquante vaut null (l'ancien décor la remplace). */
