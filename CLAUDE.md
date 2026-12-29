@@ -95,6 +95,9 @@ ne rien coder qui n'y figure pas sans le faire valider d'abord.
   joueurs, le match attend dans `main.js` : `entreeVue`). `niveau` baisse la salle par `Lumiere.moduler` : ne pas régler une
   lumière de la salle ailleurs pendant le match. Flou des ralentis : `lumiere.flou`, posé par `view.js` avant `dessiner`.
   `?entree=non` saute l'entrée.
+- Matières et public (avenant O4) : `src/render/matieres.js` complète les matières des joueurs par leur nom (`enrichir` : mailles,
+  liseré, vernis, par-dessus la teinte de perso.js), remplace le filet par du plexiglas à la finale et tient écharpes et
+  téléphones, placés d'après `p.pose` et `p.hop` écrits par crowd.js. Coupé en Moyenne et Basse (`matieres` dans `QUALITY`).
 - Traces de palet sur les balustrades : `src/render/palets.js` (`NOMBRE` règle la densité par zone) les peint dans la matière de la
   balustrade par `salir`, à appeler dans tout nouveau `onBeforeCompile` de balustrade.
 - Fautes à l'écran : la logique émet `foul` (code, fautif, victime) ; `view.js` en tire le geste du fautif

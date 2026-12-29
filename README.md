@@ -74,6 +74,7 @@ Sauf en Basse, un but allume la lampe rouge derrière la cage et, dans la salle 
 En Ultra et Haute, on voit les faisceaux des projecteurs, qui balaient la piste après un but, et la finale s'ouvre sur
 l'entrée des deux équipes dans le noir (passe, tir, Entrée, Espace ou clic pour la passer). En Ultra, les ralentis ont
 une profondeur de champ et un flou de mouvement.
+En Ultra et Haute aussi : tissu des maillots, casques vernis, écharpes et, à la finale, plexiglas et téléphones allumés.
 Réglage « Caméra » : Proche (par défaut : plus près du jeu, elle anticipe la course du palet et tremble un peu sur
 un tir fort ou une charge) ou Large (la caméra d'avant). Sauf en qualité basse, la salle se reflète sur les
 casques, les crosses et la piste, le palet laisse une traînée sur un tir fort, les dérapages font une gerbe et le
