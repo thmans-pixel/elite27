@@ -55,3 +55,11 @@
 - Fichiers : src/render/perso.js, figures.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
 - Piège : dans les cycles M2 livrés, la crosse passe 10 cm sous la piste (bassin plus bas, `Prop_MainGauche` non animé) ; une capture de côté trompe (la crosse est plus près de la caméra), mesurer le point le plus bas du maillage.
 - Prochaine étape : étape 3 de M2 (départ, freinages, pivots, demi-tour), après jugement de Thibault en match.
+
+## 2026-12-29 — nuage — Avenant M2, étape 3 : départ, freinages, pivots
+- Fait : `gesteDeBase` (figures.js) choisit `Depart`, `Freinage_*` (deux côtés), `Pivot_*`, `Demi_Tour` et les joue dans la couche de base ; orientation du bassin retirée des gestes (`sansLacet`) ; `&ms=` sur la planche des transitions.
+- État : partiel — 168 tests, simulation identique à main ; mesuré sur un match en temps virtuel (aucun saut de crosse au-delà de 28°) ; sortie de freinage et demi-tour jamais déclenchés sur ce match, pas vu en mouvement réel.
+- Fichiers : src/render/figures.js, perso.js, tools/poses.html, docs/specs/001-elite27.md, CLAUDE.md.
+- Piège : le côté du dérapage (`u.skidSide`) n'est connu qu'une image après `p.skid` ; l'ordinateur change `p.back` deux fois en un quart de seconde.
+- Prochaine étape : jugement de Thibault en match ; points 8 et 12 du diagnostic (départ trop vif, toupie à l'arrêt) relèvent de M3 ; roue libre, dos, vie à l'arrêt : avenant à écrire.
+

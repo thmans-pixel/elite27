@@ -366,6 +366,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
   const _e = new THREE.Euler();
   const UPQ = new THREE.Quaternion();
 
+  const durees = Object.fromEntries(Object.entries(clips).map(([k, v]) => [k, v.duration]));
   function instantiate(kit, plain, who = {}) {
     const pret = pretes.get(who.id);
     const couleurs = pret?.couleurs ?? { maillot: hex(kit?.maillot ?? '#888888') };
@@ -619,29 +620,56 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
       const f = (((phase / (2 * Math.PI) - 0.25) % 1) + 1) % 1;
       couches.push({ c, t: f * c.duration, w });
     };
+    let partGeste = 0; // part du geste de base dans la couche (le reste : les cycles)
     const couchesDe = (B) => {
       couches.length = 0;
-      if (B.w <= 0.001) return 0;
-      const cr = Math.min(1, Math.abs(B.cross));
-      const av = 1 - B.back;
-      couche('Patinage_Cycle', av * (1 - cr) * (1 - B.sprint), B.phase);
-      couche('Sprint_Cycle', av * (1 - cr) * B.sprint, B.phase);
-      couche(B.cross > 0 ? 'Croise_Droite' : 'Croise_Gauche', av * cr, B.phase);
-      couche('Patinage_Arriere_Cycle', B.back, B.phase);
-      return couches.length ? B.w : 0;
+      // Geste de base (étape 3 : départ, freinage, pivot, demi-tour) : il prend la place des cycles à mesure de son poids.
+      const g = B.geste && clips[B.geste] ? B.gw ?? 0 : 0;
+      const wc = B.w * (1 - g);
+      if (wc > 0.001) {
+        const cr = Math.min(1, Math.abs(B.cross));
+        const av = 1 - B.back;
+        couche('Patinage_Cycle', wc * av * (1 - cr) * (1 - B.sprint), B.phase);
+        couche('Sprint_Cycle', wc * av * (1 - cr) * B.sprint, B.phase);
+        couche(B.cross > 0 ? 'Croise_Droite' : 'Croise_Gauche', wc * av * cr, B.phase);
+        couche('Patinage_Arriere_Cycle', wc * B.back, B.phase);
+      }
+      if (g > 0.001) couches.push({ c: clips[B.geste], t: B.gt, w: g, lacet: true });
+      partGeste = wc + g > 0.001 ? g / (wc + g) : 0;
+      return couches.length ? wc + g : 0;
+    };
+    // Orientation autour de la verticale portée par le bassin d'un geste (80° en freinage, 180° dans un pivot) :
+    // elle est retirée, c'est le match qui tourne le joueur. `q` et `p` sont dans le repère de l'armature.
+    const lacetQ = new THREE.Quaternion(), lacetT = new THREE.Quaternion();
+    const armQi = armQ.clone().invert();
+    const lacet0 = new THREE.Quaternion().copy(armQ).multiply(repos0.Hips);
+    lacet0.set(0, lacet0.y, 0, lacet0.w).normalize(); // le lacet du bassin au repos, qui n'est pas à retirer
+    const sansLacet = (q, p) => {
+      lacetQ.copy(armQ).multiply(q); // bassin dans le repère de la figurine
+      lacetT.set(0, lacetQ.y, 0, lacetQ.w);
+      if (lacetT.lengthSq() < 1e-8) return;
+      lacetT.normalize().invert().premultiply(lacet0); // l'inverse du lacet ajouté par le geste
+      lacetQ.premultiply(lacetT);
+      q.copy(armQi).multiply(lacetQ);
+      if (p) p.applyQuaternion(armQ).applyQuaternion(lacetT).applyQuaternion(armQi);
     };
     const lireBase = (nom, outQ, outP) => {
       let acc = 0;
       for (const k of couches) {
         const tr = k.c.os.get(nom);
         if (!tr) continue;
+        const hanche = k.lacet && nom === 'Hips';
         if (tr.q) {
-          if (acc === 0) lire(tr.q, k.t, outQ, 4);
-          else outQ.slerp(lire(tr.q, k.t, bq2, 4), k.w / (acc + k.w));
+          lire(tr.q, k.t, bq2, 4);
+          if (tr.p) lire(tr.p, k.t, bp2, 3);
+          if (hanche) sansLacet(bq2, tr.p ? bp2 : null);
+          if (acc === 0) outQ.copy(bq2);
+          else outQ.slerp(bq2, k.w / (acc + k.w));
         }
         if (outP && tr.p) {
-          if (acc === 0) lire(tr.p, k.t, outP, 3);
-          else outP.lerp(lire(tr.p, k.t, bp2, 3), k.w / (acc + k.w));
+          if (!tr.q) lire(tr.p, k.t, bp2, 3);
+          if (acc === 0) outP.copy(bp2);
+          else outP.lerp(bp2, k.w / (acc + k.w));
         }
         acc += k.w;
       }
@@ -672,8 +700,9 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         // Les croisés sont déjà inclinés (20° environ des patins à la tête, mesurés dans le jeu) : l'inclinaison du
         // virage est réduite d'autant. Le corps pivote autour de l'appui des patins, qui dans un croisé est décalé
         // de 25 cm vers l'extérieur du virage : sinon un patin décolle et l'autre s'enfonce.
-        const r = Math.sign(B.roll) * Math.max(0, Math.abs(B.roll) - 0.3 * Math.abs(B.cross));
-        const z0 = -0.25 * B.cross * (1 - B.back);
+        // Un geste de base (freinage, pivot) porte sa propre inclinaison : celle de la pose calculée ne s'y ajoute pas.
+        const r = Math.sign(B.roll) * Math.max(0, Math.abs(B.roll) - 0.3 * Math.abs(B.cross)) * (1 - partGeste);
+        const z0 = -0.25 * B.cross * (1 - B.back) * (1 - partGeste);
         lireBase('Hips', bq, bp);
         bq.premultiply(armQ).premultiply(inQ.setFromAxisAngle(AXE_X, r));
         bp.applyQuaternion(armQ).add(armP);
@@ -836,11 +865,12 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     function inertie(u, an) {
       if (u.inertie === false) return; // planche de contrôle (&inertie=0) : pour comparer avec et sans
       const nom = an ? an.name : null;
+      const base = u.base?.geste ?? null; // d'un geste de base à un autre (tenue du freinage → sortie ou demi-tour)
       const st = u.stick?.mesh ?? null;
       if (st) st.matrix.decompose(inP, inQ, inS);
       if (u.first || !I.pret) {
         I.t = 9;
-      } else if (nom !== I.nom || u.saut || Math.abs((an ? an.w : 0) - I.w) > 0.3) {
+      } else if (nom !== I.nom || u.saut || Math.abs((an ? an.w : 0) - I.w) > 0.3 || (base !== I.base && base && I.base)) {
         // (le poids d'un geste qui bondit d'une image à l'autre est un saut comme un autre)
         for (const o of inOs) o.ecart.copy(o.avant).multiply(ID.copy(o.b.quaternion).invert());
         ID.identity();
@@ -856,6 +886,7 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
         I.T = nom && VIFS.test(nom) ? 0.1 : 0.22;
       }
       I.nom = nom;
+      I.base = base;
       I.w = an ? an.w : 0;
       I.pret = true;
       u.saut = false;
@@ -907,10 +938,10 @@ export async function loadSkaterModel(kind = 'joueur', leger = false) {
     const cm = new THREE.Matrix4();
 
     // Le numéro et le nom sont dans la texture de la tenue : la figurine n'a pas à poser les siens.
-    return { mesh, bones: [], dims, drive, cycles: !!clips.Patinage_Cycle, numeros: true, equipe: gardien, backX: 0, chestX: 0, numY: 0 };
+    return { mesh, bones: [], dims, drive, cycles: !!clips.Patinage_Cycle, durees, numeros: true, equipe: gardien, backX: 0, chestX: 0, numY: 0 };
   }
 
-  return { instantiate, prepare, dims, clips: Object.fromEntries(Object.entries(clips).map(([k, v]) => [k, v.duration])) };
+  return { instantiate, prepare, dims, clips: durees };
 }
 
 /**
